@@ -1,0 +1,28 @@
+# The LLM ledger in Postgres: receives agentgateway's access log (OTLP/HTTP JSON via the OpenTelemetry collector)
+# and the guards' decisions; serves a small page at ledger.<domain>.
+apiVersion: v1
+kind: Service
+metadata: {name: ledger, namespace: llm}
+spec:
+  selector: {app: ledger}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  namespace: llm
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec:
+      containers:
+      - name: ledger
+        image: ${REGISTRY}/ledger:${IMAGE_TAG}
+        env:
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: chat-secrets, key: MCP_DSN}}}
+        ports: [{containerPort: 8000}]
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 5}

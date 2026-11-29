@@ -18,9 +18,11 @@ frontendPolicies:
       service.name: '"llm-gateway"'
   accessLog:
     add:
-      cost_usd: 'string(llm.cost)'
       input_tokens: 'string(llm.inputTokens)'
       total_tokens: 'string(llm.totalTokens)'
+    # the same access log also leaves over OTLP: collector -> ledger service -> Postgres (llm_access)
+    otlp:
+      host: otel.mcp.svc.cluster.local:4317
 
 gateways:
   front:
@@ -46,21 +48,44 @@ llm:
       allowOrigins: ["*"]
       allowHeaders: [authorization, content-type]
     guardrails:
+      # two separate deployments, called in order; the user's subject travels with each call for the ledger
       request:
       - webhook:
           target:
-            host: guard.llm.svc.cluster.local:8000
+            host: presidio-guard.llm.svc.cluster.local:8000
+            policies:
+              http:
+                requestTimeout: 15s
+          headers:
+            x-user-sub: jwt.sub
+          failureMode: failClosed
+      - webhook:
+          target:
+            host: nemo-guard.llm.svc.cluster.local:8000
             policies:
               http:
                 requestTimeout: 20s
+          headers:
+            x-user-sub: jwt.sub
           failureMode: failClosed
       response:
       - webhook:
           target:
-            host: guard.llm.svc.cluster.local:8000
+            host: presidio-guard.llm.svc.cluster.local:8000
+            policies:
+              http:
+                requestTimeout: 15s
+          headers:
+            x-user-sub: jwt.sub
+          failureMode: failOpen
+      - webhook:
+          target:
+            host: nemo-guard.llm.svc.cluster.local:8000
             policies:
               http:
                 requestTimeout: 20s
+          headers:
+            x-user-sub: jwt.sub
           failureMode: failOpen
     # token budget: 50k tokens per user per hour (prompt + completion); 429 beyond that
     localRateLimit:

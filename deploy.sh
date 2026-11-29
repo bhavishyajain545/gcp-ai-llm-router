@@ -22,7 +22,8 @@ secrets() {
   local CS SS
   CS="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["OPS_CHAT_CLIENT_SECRET"])')"
   SS="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["SESSION_SECRET"])')"
-  k -n llm create secret generic chat-secrets --dry-run=client -o yaml --from-literal=CLIENT_SECRET="$CS" --from-literal=SESSION_SECRET="$SS" | k apply -f - >/dev/null
+  local MP; MP="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["MCP_DB_PASSWORD"])')"
+  k -n llm create secret generic chat-secrets --dry-run=client -o yaml --from-literal=CLIENT_SECRET="$CS" --from-literal=SESSION_SECRET="$SS"     --from-literal=MCP_DSN="postgres://mcp:${MP}@postgres.mcp.svc.cluster.local:5432/mcp" | k apply -f - >/dev/null
 }
 
 base() {
@@ -49,12 +50,12 @@ images() {
 }
 
 apps() {
-  say "apps: guard, chat (images $IMAGE_TAG)"
+  say "apps: ledger, presidio-guard, nemo-guard, chat (images $IMAGE_TAG)"
   secrets
-  apply_tpl k8s/30-guard.yaml >/dev/null
+  apply_tpl k8s/50-ledger.yaml >/dev/null
+  apply_tpl k8s/30-guards.yaml >/dev/null
   apply_tpl k8s/40-chat.yaml >/dev/null
-  k -n llm rollout status deploy/guard --timeout=10m
-  k -n llm rollout status deploy/chat --timeout=5m
+  for d in ledger presidio-guard nemo-guard chat; do k -n llm rollout status deploy/$d --timeout=10m; done
 }
 
 case "$MODE" in

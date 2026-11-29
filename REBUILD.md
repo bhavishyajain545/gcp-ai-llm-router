@@ -38,5 +38,17 @@ git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm
   {"body":{"choices":[…]}}`; reply `{"action":{}}` (pass), `{"action":{"body":{"messages":[…]}}}` (mask; messages may
   carry only `role` and `content`, so tool-calling turns cannot be masked, only passed or rejected) or
   `{"action":{"status_code":400,"body":"<string>","reason":"…"}}` (reject). `reason` goes to the access log only.
+- **Two guards, one chain.** `llm.policies.guardrails.request` / `.response` are lists: presidio-guard first (mask),
+  nemo-guard second (reject). `webhook.headers: {x-user-sub: jwt.sub}` forwards the caller to each guard, which is
+  what makes `guard_events` attributable. Each guard is its own image (spaCy large model vs NeMo + an LLM client).
+- **Ledger from the access log.** `frontendPolicies.accessLog.otlp.host` sends every access-log line over OTLP gRPC to
+  the platform's OpenTelemetry collector; a `logs` pipeline with the `otlphttp` exporter (`encoding: json`) posts it
+  to the ledger service's `/v1/logs`, which parses `attributes[]` (keys like `gen_ai.response.model`,
+  `gen_ai.usage.input_tokens`, `agw.ai.usage.cost.total`, `jwt.sub`, `listener`) into Postgres `llm_access`. Tables
+  are created once in the platform Postgres (`mcp` db); see the SQL in the deploy notes.
+- **ops-chat** keeps conversations, messages (with per-turn meta) and registered MCP servers in Postgres
+  (`chat_conversations`, `chat_messages`, `chat_servers`); the built-in server is the platform MCP gateway under the
+  user's own token, extra servers carry their own bearer token. `/api/chat` streams step events as SSE from a POST
+  (parsed with `fetch` + `ReadableStream`); the model call itself is non-streaming so the response guards can mask.
 - **NeMo's judge through the egress.** `engine: openai` + `parameters.base_url: http://llm-gateway…:4100/v1` with a
   dummy `OPENAI_API_KEY`: the guard's own LLM calls are metered like everyone else's, and no Gemini key exists anywhere.

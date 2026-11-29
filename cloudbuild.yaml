@@ -3,16 +3,26 @@ substitutions:
   _REGION: us-central1
   _REPO: apps
 steps:
-- id: guard
+- id: presidio-guard
   name: gcr.io/cloud-builders/docker
   waitFor: ['-']
-  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/guard:${_TAG}', 'guard']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/presidio-guard:${_TAG}', 'guards/presidio']
+- id: nemo-guard
+  name: gcr.io/cloud-builders/docker
+  waitFor: ['-']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/nemo-guard:${_TAG}', 'guards/nemo']
+- id: ledger
+  name: gcr.io/cloud-builders/docker
+  waitFor: ['-']
+  args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/ledger:${_TAG}', 'ledger']
 - id: chat
   name: gcr.io/cloud-builders/docker
   waitFor: ['-']
   args: ['build', '-t', '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/chat:${_TAG}', 'chat']
 images:
-- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/guard:${_TAG}'
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/presidio-guard:${_TAG}'
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/nemo-guard:${_TAG}'
+- '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/ledger:${_TAG}'
 - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/chat:${_TAG}'
 serviceAccount: projects/${PROJECT_ID}/serviceAccounts/sa-build@${PROJECT_ID}.iam.gserviceaccount.com
 options:

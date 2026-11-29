@@ -20,7 +20,7 @@ svg{width:100%;height:auto;display:block}
 </style></head>
 <body><div class="wrap">
 <h1>LLM egress router <span>· one door, three Gemini tiers, a guard on both sides</span></h1>
-<div class="sub">agentgateway front (Keycloak JWT · guard webhook · token budget · cost log) → vLLM Semantic Router (domain + keyword signals) → agentgateway egress → Vertex AI · guard = Presidio + NeMo Guardrails · ops-chat uses it together with the MCP gateway's tools</div>
+<div class="sub">agentgateway front (Keycloak JWT · guard webhook · token budget · cost log) → vLLM Semantic Router (domain + keyword signals) → agentgateway egress → Vertex AI · guards = presidio-guard + nemo-guard (two deployments) · ledger in Postgres over OTLP · ops-chat registers MCP servers and uses both doors</div>
 
 <svg viewBox="0 0 1500 640" xmlns="http://www.w3.org/2000/svg" aria-label="architecture">
   <rect x="20" y="40" width="250" height="440" class="lane" rx="14"/><text x="34" y="30" class="sm">CALLERS · one token, two doors</text>
@@ -28,7 +28,7 @@ svg{width:100%;height:auto;display:block}
   <rect x="1210" y="40" width="270" height="440" class="lane" rx="14"/><text x="1224" y="30" class="sm">VERTEX AI · cloud models only</text>
 
   <!-- callers -->
-  <rect x="40" y="70" width="210" height="70" class="box"/><text x="56" y="94" class="lbl">ops-chat</text><text x="56" y="112" class="sm">chat.jainosoft.com · OIDC</text><text x="56" y="128" class="sm">tools via the MCP gateway</text>
+  <rect x="40" y="70" width="210" height="70" class="box"/><text x="56" y="94" class="lbl">ops-chat</text><text x="56" y="112" class="sm">chat.jainosoft.com · OIDC · Postgres</text><text x="56" y="128" class="sm">MCP servers registered per user</text>
   <rect x="40" y="155" width="210" height="56" class="box"/><text x="56" y="179" class="lbl">any OpenAI SDK</text><text x="56" y="197" class="sm">base_url = llm.…/v1 · model auto</text>
   <rect x="40" y="226" width="210" height="56" class="box"/><text x="56" y="250" class="lbl">n8n · agents · CI</text><text x="56" y="268" class="sm">same Keycloak token</text>
   <rect x="40" y="390" width="210" height="70" class="box" style="stroke:#f6821f"/><text x="56" y="414" class="lbl">Cloudflare Tunnel</text><text x="56" y="432" class="sm">TLS at the edge · no public IP</text><text x="56" y="448" class="sm">shared with project 1</text>
@@ -37,10 +37,10 @@ svg{width:100%;height:auto;display:block}
   <rect x="320" y="60" width="240" height="400" class="box" style="stroke:#2a4a80"/>
   <text x="336" y="86" class="lbl">agentgateway · front :4000</text>
   <g id="s1"><rect x="336" y="104" width="208" height="58" class="st"/><text x="348" y="126" class="lbl">1 · identity</text><text x="348" y="144" class="sm">Keycloak JWT · aud agentgateway</text><text x="348" y="158" class="mono">401 without it</text></g>
-  <g id="s2"><rect x="336" y="172" width="208" height="76" class="st"/><text x="348" y="194" class="lbl">2 · guard (request)</text><text x="348" y="212" class="sm">Presidio masks PII · counts it</text><text x="348" y="228" class="sm">NeMo self-check-input blocks</text><text x="348" y="242" class="mono">400 on jailbreak</text></g>
+  <g id="s2"><rect x="336" y="172" width="208" height="76" class="st"/><text x="348" y="194" class="lbl">2 · guards (request)</text><text x="348" y="212" class="sm">presidio-guard masks PII · counts</text><text x="348" y="228" class="sm">nemo-guard self-check-input blocks</text><text x="348" y="242" class="mono">400 on jailbreak</text></g>
   <g id="s3"><rect x="336" y="258" width="208" height="58" class="st"/><text x="348" y="280" class="lbl">3 · budget</text><text x="348" y="298" class="sm">50k tokens / user / hour</text><text x="348" y="312" class="mono">429 when spent</text></g>
-  <g id="s5"><rect x="336" y="326" width="208" height="58" class="st"/><text x="348" y="348" class="lbl">5 · guard (response)</text><text x="348" y="366" class="sm">Presidio masks what the model</text><text x="348" y="380" class="sm">produced · NeMo self-check-output</text></g>
-  <text x="336" y="412" class="sm">access log → BigQuery:</text><text x="336" y="428" class="mono">model · tokens · cost · user</text><text x="336" y="446" class="sm">spans → Cloud Trace</text>
+  <g id="s5"><rect x="336" y="326" width="208" height="58" class="st"/><text x="348" y="348" class="lbl">5 · guards (response)</text><text x="348" y="366" class="sm">presidio-guard masks the answer</text><text x="348" y="380" class="sm">nemo-guard self-check-output</text></g>
+  <text x="336" y="412" class="sm">access log → OTLP → ledger (Postgres)</text><text x="336" y="428" class="mono">model · tokens · cost · user</text><text x="336" y="446" class="sm">+ BigQuery sink · spans → Cloud Trace</text>
 
   <!-- router -->
   <rect x="590" y="60" width="300" height="400" class="box" style="stroke:#2a4a80"/>

@@ -29,8 +29,9 @@ spec:
         - {name: LLM_PUBLIC_URL, value: "https://llm.${DOMAIN}/v1"}
         - {name: MCP_URL, value: "http://agentgateway.mcp.svc.cluster.local:3000/mcp"}
         - {name: MCP_PUBLIC_URL, value: "https://mcp.${DOMAIN}/mcp"}
-        - {name: GUARD_URL, value: "http://guard.llm.svc.cluster.local:8000"}
-        - {name: VSR_URL, value: "http://vsr.llm.svc.cluster.local:8080"}
+        - {name: PRESIDIO_URL, value: "http://presidio-guard.llm.svc.cluster.local:8000"}
+        - {name: NEMO_URL, value: "http://nemo-guard.llm.svc.cluster.local:8000"}
+        - {name: MCP_DSN, valueFrom: {secretKeyRef: {name: chat-secrets, key: MCP_DSN}}}
         ports: [{containerPort: 8080}]
         resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
         readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5}

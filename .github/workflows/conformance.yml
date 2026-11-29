@@ -1,5 +1,5 @@
 name: conformance
-# Unit tests for the guard (Presidio masking rules), then the live door: anonymous refused, a pinned tier answers,
+# Unit tests for presidio-guard (masking rules), then the live door: anonymous refused, a pinned tier answers,
 # "auto" answers with a routing decision, PII is masked before the model, a jailbreak is blocked.
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q presidio-analyzer presidio-anonymizer fastapi pytest && python -m spacy download en_core_web_lg -q
-      - run: cd guard && GUARD_RAILS_DIR=rails python -m pytest -q
+      - run: cd guards/presidio && python -m pytest -q
   live:
     needs: unit
     runs-on: ubuntu-latest

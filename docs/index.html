@@ -20,7 +20,7 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 </style></head>
 <body><div class="wrap">
 <h1>LLM egress router with guardrails<small>one door for every model call · intent routing across Gemini tiers · Presidio + NeMo on both sides · the app that uses it together with the MCP gateway</small></h1>
-<div class="row"><span class="pill"><b>agentgateway</b> front + egress</span><span class="pill"><b>vLLM Semantic Router</b> v0.4</span><span class="pill"><b>Vertex AI</b> Gemini 3.5 Flash-Lite / 3.5 Flash / 3.8 Flash</span><span class="pill"><b>Presidio</b></span><span class="pill"><b>NeMo Guardrails</b></span><span class="pill"><b>Keycloak</b></span><span class="pill"><b>BigQuery</b> cost ledger</span><span class="pill"><b>MCP tools</b> from project 1</span></div>
+<div class="row"><span class="pill"><b>agentgateway</b> front + egress</span><span class="pill"><b>vLLM Semantic Router</b> v0.4</span><span class="pill"><b>Vertex AI</b> Gemini 3.5 Flash-Lite / 3.5 Flash / 3.8 Flash</span><span class="pill"><b>presidio-guard</b></span><span class="pill"><b>nemo-guard</b></span><span class="pill"><b>Keycloak</b></span><span class="pill"><b>Postgres</b> ledger (OTLP) + BigQuery</span><span class="pill"><b>MCP tools</b> from project 1</span></div>
 <p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-llm-router">github.com/bhavishyajain545/gcp-ai-llm-router</a> · rebuild: <a href="https://github.com/bhavishyajain545/gcp-ai-llm-router/blob/main/REBUILD.md">REBUILD.md</a> · project 1: <a href="https://bhavishyajain545.github.io/gcp-ai-mcp-gateway/">MCP gateway with identity</a></p>
 
 <h2>Demo (narrated)</h2>
@@ -28,12 +28,12 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 
 <h2>Measured on the recorded run</h2>
 <div class="grid">
-<div class="card"><div class="n">11 / 12</div><div class="l">of 12 prompts (simple / general / coding / reasoning) sent to the intended tier by the semantic router</div></div>
-<div class="card"><div class="n">$0.00377 vs $0.00431</div><div class="l">list-price cost of the 12 prompts via <code>auto</code> vs all pinned to 3.8 Flash</div></div>
-<div class="card"><div class="n">400 in 1598 ms</div><div class="l">personal values masked before the model in the recorded calls; the jailbreak was refused with 400</div></div>
-<div class="card"><div class="n">≈ 0.7 s</div><div class="l">what the door adds to a call (JWT + guard judge + routing decision), median</div></div>
-<div class="card"><div class="n">2</div><div class="l">tool calls ops-chat made through the MCP gateway under the user's identity in the recorded conversation</div></div>
-<div class="card"><div class="n">15</div><div class="l">calls until a user's 50k-token hourly budget answered 429</div></div>
+<div class="card"><div class="n">KPI_ROUTING</div><div class="l">of 12 prompts (simple / general / coding / reasoning) sent to the intended tier by the semantic router</div></div>
+<div class="card"><div class="n">KPI_COST</div><div class="l">list-price cost of the 12 prompts via <code>auto</code> vs all pinned to 3.8 Flash</div></div>
+<div class="card"><div class="n">KPI_GUARD</div><div class="l">personal values masked before the model in the recorded calls; the jailbreak was refused with 400</div></div>
+<div class="card"><div class="n">KPI_OVERHEAD</div><div class="l">what the door adds to a call (JWT + guard judge + routing decision), median</div></div>
+<div class="card"><div class="n">KPI_APP</div><div class="l">tool calls ops-chat made through the MCP gateway under the user's identity in the recorded conversation</div></div>
+<div class="card"><div class="n">KPI_BUDGET</div><div class="l">calls until a user's 50k-token hourly budget answered 429</div></div>
 </div>
 
 <h2>How it works</h2>
@@ -41,12 +41,13 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 <table>
 <tr><th>step</th><th>what happens</th><th>where</th></tr>
 <tr><td>identity</td><td>Keycloak JWT (audience <code>agentgateway</code>, the same token the MCP gateway accepts); anonymous → 401</td><td><code>llm.policies.jwtAuth</code></td></tr>
-<tr><td>guard · request</td><td>Presidio masks PERSON, e-mail, phone, PAN, Aadhaar, cards and counts them; NeMo's self-check-input rail (Gemini Flash-Lite as judge, called through the egress) blocks jailbreaks, credential theft, harm → 400 with a <code>guardrail</code> error</td><td><code>guard/app.py</code> <code>/request</code></td></tr>
+<tr><td>guards · request</td><td>two deployments chained by agentgateway: <b>presidio-guard</b> masks PERSON, e-mail, phone, PAN, Aadhaar, cards and counts them; <b>nemo-guard</b> runs NeMo's self-check-input rail (Gemini Flash-Lite as judge, called through the egress) and blocks jailbreaks, credential theft, harm → 400 with a <code>guardrail</code> error. The user's subject travels with each webhook call</td><td><code>guards/presidio</code>, <code>guards/nemo</code></td></tr>
 <tr><td>budget</td><td>a token bucket per <code>jwt.sub</code>: 50k tokens an hour, prompt and completion → 429 beyond</td><td><code>localRateLimit type: tokens</code></td></tr>
 <tr><td>routing</td><td>vLLM Semantic Router: domain classifier (MMLU categories) + keyword signals → decisions by priority → <code>x-vsr-selected-decision</code>/<code>-model</code>; cloud tiers only, every tier an alias for the egress</td><td><code>vsr/config.yaml.tpl</code></td></tr>
-<tr><td>egress</td><td>agentgateway routing-form <code>ai</code> backend with no model set: the chosen Gemini id passes through to Vertex AI under Workload Identity; tokens and cost in the access log → BigQuery</td><td><code>routes[].backends[].ai.provider.vertex</code></td></tr>
-<tr><td>guard · response</td><td>Presidio masks what the model produced; NeMo's self-check-output rail can withhold it</td><td><code>guard/app.py</code> <code>/response</code></td></tr>
-<tr><td>the app</td><td>ops-chat: OIDC sign-in, <code>auto</code> through the door, the user's MCP tools as functions, executed through the MCP gateway (role filter, approvals, ledger of project 1 unchanged)</td><td><code>chat/app.py</code></td></tr>
+<tr><td>egress</td><td>agentgateway routing-form <code>ai</code> backend with no model set: the chosen Gemini id passes through to Vertex AI under Workload Identity; tokens and cost in the access log</td><td><code>routes[].backends[].ai.provider.vertex</code></td></tr>
+<tr><td>ledger</td><td>the access log leaves agentgateway over OTLP → OpenTelemetry collector → <b>ledger</b> service → Postgres <code>llm_access</code>; the guards post <code>guard_events</code>; <a href="https://ledger.jainosoft.com">ledger.jainosoft.com</a> shows users × tiers, tokens, dollars, blocks, budget hits; a log sink keeps the long tail in BigQuery</td><td><code>ledger/app.py</code></td></tr>
+<tr><td>guards · response</td><td>presidio-guard masks what the model produced; nemo-guard's self-check-output rail can withhold it</td><td><code>/response</code> on both</td></tr>
+<tr><td>the app</td><td>ops-chat: OIDC sign-in; conversations in Postgres; MCP servers registered per user (the platform gateway built in under the user's token, more can be added and toggled); models discovered from the door; a live step stream per turn; the model gets the tools as functions and they run through the MCP gateway under the user's identity (role filter, approvals, ledger of project 1 unchanged)</td><td><code>chat/app.py</code></td></tr>
 </table>
 
 <h2>Use it</h2>
@@ -60,9 +61,11 @@ python drills/llmctl.py guard --as bob        # PII masked · jailbreak 400 · n
 <ul>
 <li><b>Route aliases, not credentials.</b> The semantic router's "backends" are all the same egress listener; it decides, the gateway pays. No Gemini key exists anywhere in the platform, only a Workload Identity on one pod.</li>
 <li><b>Two gateway modes in one file.</b> Picking a backend by the request's <code>model</code> needs agentgateway's simplified <code>llm</code> mode; passing an arbitrary model id through to Vertex needs the routing-form <code>ai</code> backend without a model. Both run in one process on two ports.</li>
+<li><b>One concern per deployment.</b> Presidio and NeMo scale, fail and get upgraded differently (a spaCy model vs an LLM judge), so they are two services; agentgateway chains them as two webhooks and forwards the user to each, which is what makes the Postgres ledger attributable.</li>
 <li><b>The guard can mask only plain messages.</b> agentgateway accepts masked messages with <code>role</code> and <code>content</code> only, so tool-calling turns are passed or rejected, never rewritten; the app previews the guard's verdict with <code>/check</code> instead.</li>
 <li><b>Version drift is a project risk.</b> vLLM Semantic Router's docs describe a schema the released image does not speak; a working v0.4 config from an earlier deployment was worth more than the documentation.</li>
 <li><b>The judge costs money too.</b> NeMo's self-check rails are LLM calls; sending them through the same egress keeps them in the same cost ledger and lets a budget cover them.</li>
+<li><b>Logs are a fine ledger source.</b> agentgateway already emits a structured access log with model, tokens and cost; exporting it over OTLP into Postgres gave a queryable, joinable ledger without a single accounting line in the data path.</li>
 </ul>
-<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · cloud models only, no GPU anywhere.</div>
+<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · cloud models only, no GPU anywhere · ledger in Postgres and BigQuery.</div>
 </div></body></html>

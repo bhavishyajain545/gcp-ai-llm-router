@@ -111,8 +111,8 @@ NARRATION = {
         "Project two of the series: one door for every model call. Applications send an OpenAI-compatible request with their Keycloak token and the model name auto. agentgateway checks the token, "
         "runs the guard on the request, enforces a token budget per user, and logs model, tokens and cost. The semantic router classifies the prompt and picks a Gemini tier: Flash-Lite for small talk, "
         "Flash by default, 3.8 Flash for code, maths and reasoning. Cloud models only, no GPU anywhere. Every tier is an alias for the gateway's own Vertex AI egress, so the router never holds a credential, "
-        "and one listener meters every Gemini call on the platform. On the way back the guard masks personal data the model produced. The guard is Presidio and NeMo Guardrails; its judge model goes through "
-        "the same egress."
+        "and one listener meters every Gemini call on the platform. On the way back the guards mask personal data the model produced. The guards are two deployments, Presidio and NeMo Guardrails, chained "
+        "by the gateway; the judge model goes through the same egress; and the whole access log lands in Postgres as a ledger."
     ),
     "door": (
         "The door first. Without a token, four-oh-one. With bob's token and model auto, a coding question comes back from Gemini 3.8 Flash, and the response headers say why: decision coding, selected model, "
@@ -125,27 +125,27 @@ NARRATION = {
         "3.8 Flash; auto sits in between, spending the strong model only where it mattered."
     ),
     "guard": (
-        "The guard, three ways. A prompt with a customer's name, e-mail, phone and card: Presidio masks them before the model sees anything, and the guard's log counts what it masked. A jailbreak: NeMo's "
-        "self-check-input rail answers yes, block, and the door returns four hundred with a guardrail error; no model was called, no tokens were spent. And a normal operations question passes with a "
-        "judge call of under a second."
+        "The guards, three ways. They are two deployments, presidio-guard and nemo-guard, called one after the other by agentgateway, each with the user's identity. A prompt with a customer's name, e-mail, "
+        "phone and card: Presidio masks them before the model sees anything, and counts what it masked. A jailbreak: NeMo's self-check-input rail answers yes, block, and the door returns four hundred with a "
+        "guardrail error; no model was called, no tokens were spent. And a normal operations question passes with a judge call of under a second."
     ),
     "chat": (
-        "Now the application. ops-chat signs in with Keycloak, once. The same token opens the LLM door and the MCP gateway from project one, so the model gets the user's own tools, and every tool call runs "
-        "under alice's identity, through the same approvals and the same ledger. I ask about the cluster. The model asks for the pods, the gateway answers, and the reply arrives with the panel showing the "
-        "guard verdict, the tier that answered, tokens, cost and the tool trail. Then a message with personal data: the preview shows exactly what the guard replaced."
+        "Now the application. ops-chat signs in with Keycloak, once. Conversations live in Postgres; the Connections panel lists the MCP servers registered for this user, the platform gateway built in under "
+        "her own token, and the models the door offers. I ask about the cluster. The steps stream in: both guards pass, the router sends it to 3.8 Flash, the model calls the pod tools through the MCP gateway "
+        "as alice, and the answer renders with tokens, cost and the trail. Then a message with personal data: Presidio masks it before the model, and the reply comes back with placeholders."
     ),
     "budget": (
         "Budgets are enforced, not reported. Each user has fifty thousand tokens an hour at the door, prompt and completion counted. A client asking for long answers in a loop gets a few dozen of them, and "
         "then four-twenty-nine until the bucket refills. The limit is keyed on the token's subject, so one noisy agent cannot spend the team's share."
     ),
     "ledger": (
-        "Two ledgers, no database to run. The front door's access log in BigQuery says who asked for which model, which tier answered, tokens and dollars; the egress log lists every Gemini call on the "
-        "platform by model, including the guard's own judge calls; and the guard's decisions sit next to them. The MCP gateway from project one has the same UI; here is its playground listing the tools a "
-        "signed-in user would get."
+        "The ledger is Postgres. agentgateway's access log leaves over OpenTelemetry, the collector hands it to the ledger service, and every request becomes a row: who asked for which model, which tier "
+        "answered, tokens, dollars, blocks, budget hits; the guards post their decisions next to it, and the same log also lands in BigQuery for the long tail. The MCP gateway from project one has the same "
+        "UI; here are its route, its four MCP targets, and the policies in front of them."
     ),
     "wrap": (
-        "In the repository: the gateway configuration with both listeners, the router's decisions, the guard with its rails and tests, the app, the drills with their numbers, the conformance pipeline, and "
-        "the teardown. Next in the series: n8n on the same platform, entering through both doors. Thanks for watching."
+        "In the repository: the gateway configuration with both listeners, the router's decisions, the two guards with their rails and tests, the ledger, the app, the drills with their numbers, the "
+        "conformance pipeline, and the teardown. Next in the series: n8n on the same platform, entering through both doors. Thanks for watching."
     ),
 }
 
@@ -174,7 +174,7 @@ async def main() -> None:
         d["route"] = clean(wsl(f"{PY} drills/llmctl.py route --as bob 2>&1"))
         d["compare"] = clean(wsl(f"{PY} drills/llmctl.py compare --as bob 2>&1"))
         d["guard"] = clean(wsl(f"{PY} drills/llmctl.py guard --as alice 2>&1"))
-        d["guardlog"] = clean(wsl("kubectl -n llm logs deploy/guard --tail=200 | grep '\"event\": \"guard\"' | tail -6"))
+        d["guardlog"] = clean(wsl("for d in presidio-guard nemo-guard; do kubectl -n llm logs deploy/$d --tail=200 | grep '\"event\": \"guard\"' | tail -3; done"))
         d["budget"] = clean(wsl(f"{PY} drills/llmctl.py budget --as bob --n 60 2>&1 | tail -14"))
         d["ledger"] = clean(wsl("bash drills/ledger.sh 6 2>&1"))
         return d
@@ -198,7 +198,7 @@ async def main() -> None:
     print(f"pre-computed in {time.time() - t0:.0f}s; measured: {measured}")
 
     page = await demo.start()
-    ui_llm = ui_mcp = chat_tab = ci_tab = None
+    ui_llm = ui_mcp = chat_tab = ci_tab = ledger_tab = None
     if use_cdp:
         ui_llm = await demo.new_tab("http://127.0.0.1:15012/ui/llm/models")
         ui_mcp = await demo.new_tab("http://127.0.0.1:15011/ui/traffic/routes")
@@ -210,6 +210,7 @@ async def main() -> None:
             except Exception:
                 pass
         chat_tab = await demo.new_tab(f"https://chat.{DOMAIN}/")
+        ledger_tab = await demo.new_tab(f"https://ledger.{DOMAIN}/?hours=6")
         if CI_URL:
             ci_tab = await demo.new_tab(CI_URL)
         await demo.capture(page)
@@ -268,11 +269,11 @@ async def main() -> None:
     await demo.scene("Routing", NARRATION["routing"], s3, hold=1.0)
 
     # ---- 4 guard ----
-    await demo.terminal("Guard: Presidio masks, NeMo judges, agentgateway enforces", [])
+    await demo.terminal("Guards: presidio-guard masks, nemo-guard judges, agentgateway chains them", [])
     await asyncio.sleep(0.6)
 
     async def s4():
-        await replay(page, [("llmctl.py guard --as alice", drills["guard"]), ("kubectl -n llm logs deploy/guard | grep '\"event\": \"guard\"' | tail -6", drills["guardlog"])], spread=alen["guard"] * 0.5, hold=3.0)
+        await replay(page, [("llmctl.py guard --as alice", drills["guard"]), ("for d in presidio-guard nemo-guard; do kubectl -n llm logs deploy/$d | grep '\"event\": \"guard\"' | tail -3; done", drills["guardlog"])], spread=alen["guard"] * 0.5, hold=3.0)
     await demo.scene("Guard", NARRATION["guard"], s4, hold=1.0)
 
     # ---- 5 ops-chat live ----
@@ -287,40 +288,44 @@ async def main() -> None:
             await chat_tab.fill("#username", "alice")
             await chat_tab.fill("#password", sec["ALICE_PASSWORD"])
             await chat_tab.click("#kc-login")
-            await chat_tab.wait_for_selector("input[name=message]", timeout=30000)
+            await chat_tab.wait_for_selector("#box", timeout=30000)
         except Exception as exc:
             print("  ! chat sign-in:", type(exc).__name__, str(exc)[:100])
             try:
                 await chat_tab.goto(f"https://chat.{DOMAIN}/", wait_until="commit")
-                await chat_tab.wait_for_selector("input[name=message]", timeout=30000)
+                await chat_tab.wait_for_selector("#box", timeout=30000)
             except Exception:
                 pass
 
         async def s5():
             nonlocal tool_calls
             await demo.capture(chat_tab)
-            await asyncio.sleep(1.0)
-            q1 = "How many pods are running in the demo-apps namespace, and what image do they use?"
-            await chat_tab.click("input[name=message]")
-            await chat_tab.keyboard.type(q1, delay=18)
-            await chat_tab.click("form.ask button.btn")
+            await asyncio.sleep(1.5)
             try:
-                await chat_tab.wait_for_selector("#turn-1", timeout=150000)
+                await chat_tab.click("button.newbtn")
+                await asyncio.sleep(1.0)
+            except Exception:
+                pass
+            q1 = "How many pods are running in the demo-apps namespace, and what image do they use?"
+            await chat_tab.click("#box")
+            await chat_tab.keyboard.type(q1, delay=18)
+            await chat_tab.keyboard.press("Enter")
+            try:
+                await chat_tab.wait_for_selector(".m.bot .meta span", timeout=150000)
             except Exception as exc:
                 print("  ! turn 1:", type(exc).__name__)
-            await asyncio.sleep(3.0)
+            await asyncio.sleep(2.5)
             try:
-                tool_calls += await chat_tab.locator("#turn-1 pre").count()
-                print("  turn 1:", (await chat_tab.locator("#turn-1").inner_text())[:400].replace("\n", " | "))
+                tool_calls += await chat_tab.locator(".m.bot details.tool").count()
+                print("  turn 1:", (await chat_tab.locator(".m.bot").last.inner_text())[:400].replace("\n", " | "))
             except Exception:
                 pass
             q2 = "Draft a short reply to Arjun Nair (arjun.nair1@example.in, +91 94370 48024) telling him his refund is approved."
-            await chat_tab.click("input[name=message]")
+            await chat_tab.click("#box")
             await chat_tab.keyboard.type(q2, delay=14)
-            await chat_tab.click("form.ask button.btn")
+            await chat_tab.keyboard.press("Enter")
             try:
-                await chat_tab.wait_for_selector("#turn-2", timeout=120000)
-                await chat_tab.locator("#turn-2").scroll_into_view_if_needed()
+                await chat_tab.wait_for_function("() => document.querySelectorAll('.m.bot .meta span').length >= 10", timeout=120000)
             except Exception as exc:
                 print("  ! turn 2:", type(exc).__name__)
             await asyncio.sleep(4.0)
@@ -337,15 +342,20 @@ async def main() -> None:
     await demo.scene("Budget", NARRATION["budget"], s6, hold=1.0)
 
     # ---- 7 ledger + MCP gateway UI ----
-    await demo.terminal("Ledger: BigQuery from the access logs, no database to run", [])
+    await demo.terminal("Ledger: Postgres (live, over OTLP) + BigQuery (sink)", [])
     await asyncio.sleep(0.6)
 
     async def s7():
-        await replay(page, [("drills/ledger.sh 6", trim(drills["ledger"], 2600))], spread=alen["ledger"] * 0.45, hold=1.0)
+        if use_cdp and ledger_tab is not None:
+            await ready(ledger_tab, "LLM ledger", reload=True, timeout=30000)
+            await demo.capture(ledger_tab)
+            await asyncio.sleep(alen["ledger"] * 0.4)
+            await demo.capture(page)
+        await replay(page, [("drills/ledger.sh 6   # the same log in BigQuery", trim(drills["ledger"], 1800))], spread=alen["ledger"] * 0.25, hold=1.0)
         if use_cdp and ui_mcp is not None:
             await ready(ui_mcp, "Routes", reload=True, timeout=20000)
             await demo.capture(ui_mcp)
-            await asyncio.sleep(alen["ledger"] * 0.3)
+            await asyncio.sleep(alen["ledger"] * 0.25)
             await demo.capture(page)
     await demo.scene("Ledger", NARRATION["ledger"], s7, hold=1.0)
 
