@@ -10,7 +10,7 @@ export type Usage = { prompt_tokens?: number; completion_tokens?: number; total_
 export type ToolTrail = { name: string; args: Record<string, unknown>; result?: string; ms?: number };
 export type Meta = {
   model: string; answered_by: string; decision: string; guard: Guard; tools: ToolTrail[]; usage: Usage; cost: number;
-  ms: { total?: number; llm?: number; guard_preview?: number }; error: string;
+  ms: { total?: number; llm?: number; guard_preview?: number }; error: string; premasked?: Record<string, number>;
 };
 
 export type Step =

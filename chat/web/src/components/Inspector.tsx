@@ -176,6 +176,11 @@ function Turn({ meta }: { meta: Meta | null }) {
       {meta.guard?.presidio?.masked_user_message && meta.guard.presidio.decision === "mask" && (
         <div className="mt-1.5 rounded-xl border border-warn/40 bg-warn/10 px-2.5 py-2 text-[12px]"><div className="mb-0.5 text-warn">what the model saw</div>{meta.guard.presidio.masked_user_message}</div>
       )}
+      {meta.premasked && Object.keys(meta.premasked).length > 0 && (
+        <div className="mt-1.5 rounded-xl border border-line bg-card px-2.5 py-2 text-[12px] text-mut">
+          the app masked the conversation before every model round ({Object.entries(meta.premasked).map(([k, v]) => `${k}×${v}`).join(", ")}), so tool rounds stay clean too
+        </div>
+      )}
       <H>Routing</H>
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-card px-2.5 py-2">
         asked <Code>{meta.model}</Code> → answered by <Code>{meta.answered_by || "—"}</Code>{meta.decision && <Badge tone="vio">{meta.decision}</Badge>}

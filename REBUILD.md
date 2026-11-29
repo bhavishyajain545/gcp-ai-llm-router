@@ -53,6 +53,12 @@ git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm
   selected model returned an invalid response"). ops-chat lets the router decide the first round only and pins the
   rest of a tool loop to the tier that answered; if the first answer itself trips the limit it retries once on
   `gemini-3.5-flash` and records `decision: fallback`. Pinned tiers never go through the router, so they are unaffected.
+- **Webhooks see role+content only.** agentgateway hands the guard webhook a simplified message list, so a tool round
+  (assistant turn with tool_calls, `tool` result) arrives as plain role+content. A mask action replaces the messages
+  with role+content copies, which drops tool_calls / tool_call_id, and Vertex answers 400 `function_response.name:
+  REQUIRED_FIELD_MISSING`. presidio-guard therefore never rewrites a round that has a `tool` message or an empty
+  assistant turn (it logs `unmasked` with the counts instead), and ops-chat masks the whole conversation through
+  presidio-guard's `/mask` before every round, so personal data never reaches the model in a tool loop either.
 - **ops-chat** keeps conversations, messages (with per-turn meta) and registered MCP servers in Postgres
   (`chat_conversations`, `chat_messages`, `chat_servers`); the built-in server is the platform MCP gateway under the
   user's own token, extra servers carry their own bearer token. The UI is a React app in `chat/web/` (Vite +

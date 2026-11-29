@@ -53,7 +53,17 @@ def mask(text: str) -> tuple[str, dict[str, int]]:
 
 
 def _simple(messages: list[dict[str, Any]]) -> bool:
-    return all(set(m.keys()) <= {"role", "content"} and isinstance(m.get("content"), str) for m in messages)
+    """True when the messages can be replaced by role+content copies without losing anything.
+
+    agentgateway hands the webhook role+content only, so a tool-calling round arrives looking simple: a `tool` message
+    or an assistant turn with empty content gives it away. Rewriting that round would drop tool_calls / tool_call_id
+    and Vertex answers 400 (function_response.name missing), so such rounds are never rewritten."""
+    for m in messages:
+        if set(m.keys()) - {"role", "content"} or not isinstance(m.get("content"), str):
+            return False
+        if m.get("role") in ("tool", "function") or (m.get("role") == "assistant" and not m["content"].strip()):
+            return False
+    return True
 
 
 def event(phase: str, decision: str, user: str, pii: dict[str, int], ms: float, reason: str = "") -> None:
@@ -104,8 +114,20 @@ async def guard_request(req: Request):
         event("request", "mask", user, counts, (time.perf_counter() - t0) * 1000)
         return {"action": {"body": {"messages": [{"role": m["role"], "content": m["content"]} for m in masked]},
                            "reason": "personal data masked: " + ", ".join(f"{k}×{v}" for k, v in counts.items())}}
-    event("request", "pass", user, counts, (time.perf_counter() - t0) * 1000, "" if _simple(messages) else "tool-calling turn: not maskable")
+    if counts:  # personal data in a tool-calling round: cannot be rewritten here; the app pre-masks with /mask
+        event("request", "unmasked", user, counts, (time.perf_counter() - t0) * 1000, "tool-calling round: not rewritable")
+        return {"action": {"reason": "tool-calling round with personal data: not rewritable"}}
+    event("request", "pass", user, counts, (time.perf_counter() - t0) * 1000)
     return {"action": {"reason": "no personal data"}}
+
+
+@app.post("/mask")
+async def mask_endpoint(req: Request):
+    """For applications: mask user/system messages and keep every other field (tool_calls, tool_call_id), so a whole
+    tool loop can be sent already masked. {"messages":[…]} -> {"messages":[…], "pii":{TYPE:n}}"""
+    payload = await req.json()
+    masked, counts = mask_messages(payload.get("messages") or [])
+    return {"messages": masked, "pii": counts}
 
 
 @app.post("/response")

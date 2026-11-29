@@ -75,18 +75,23 @@ def cost(model: str, usage: dict) -> float:
 
 
 def chat(tok: str, prompt: str, model: str = "auto", max_tokens: int = 300) -> dict:
-    t0 = time.perf_counter()
-    for attempt in range(3):  # transient DNS / connection hiccups must not abort a 12-prompt drill
+    # A request lost on the client's network path (office NAT / WSL) never reaches the gateway; a 45 s read timeout
+    # and a retry keep a 48-call drill short, and the latency reported is the attempt that answered.
+    retries = 0
+    for attempt in range(4):
+        t0 = time.perf_counter()
         try:
             r = httpx.post(f"{LLM_URL}/chat/completions", headers={"Authorization": f"Bearer {tok}", "content-type": "application/json"},
-                           json={"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.2}, timeout=120)
+                           json={"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.2},
+                           timeout=httpx.Timeout(45, connect=10))
             break
-        except (httpx.ConnectError, httpx.ReadTimeout, httpx.RemoteProtocolError) as exc:
-            if attempt == 2:
-                return {"status": 0, "ms": round((time.perf_counter() - t0) * 1000), "headers": {}, "error": {"message": f"{type(exc).__name__}: {exc}"[:200]}, "model": "", "usage": {}, "cost": 0.0}
-            time.sleep(2)
+        except (httpx.ConnectError, httpx.ReadTimeout, httpx.ConnectTimeout, httpx.RemoteProtocolError) as exc:
+            retries += 1
+            if attempt == 3:
+                return {"status": 0, "ms": round((time.perf_counter() - t0) * 1000), "headers": {}, "error": {"message": f"{type(exc).__name__}: {exc}"[:200]}, "model": "", "usage": {}, "cost": 0.0, "retries": retries}
+            time.sleep(1)
     ms = (time.perf_counter() - t0) * 1000
-    out = {"status": r.status_code, "ms": round(ms), "headers": {k: v for k, v in r.headers.items() if k.startswith("x-vsr") or k in ("x-selected-model",)}}
+    out = {"retries": retries, "status": r.status_code, "ms": round(ms), "headers": {k: v for k, v in r.headers.items() if k.startswith("x-vsr") or k in ("x-selected-model",)}}
     try:
         d = r.json()
     except Exception:

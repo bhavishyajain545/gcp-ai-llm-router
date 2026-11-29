@@ -169,10 +169,20 @@ async def main() -> None:
 
     def run_drills() -> dict:
         d = {}
+        old = json.loads((HERE / "drills.json").read_text(encoding="utf-8")) if os.environ.get("DEMO_REUSE_DRILLS") and (HERE / "drills.json").exists() else {}
+        redo = set(filter(None, os.environ.get("DEMO_REDO", "").split(",")))
+        if old:
+            d = {k: v for k, v in old.items() if k not in redo}
+            for k in redo:
+                if k == "route":
+                    d[k] = clean(wsl(f"{PY} drills/llmctl.py route --as alice 2>&1", timeout=1500))
+                elif k == "compare":
+                    d[k] = clean(wsl(f"{PY} drills/llmctl.py compare --as alice 2>&1", timeout=1500))
+            return d
         d["unauth"] = clean(wsl(f"curl -s -i --max-time 30 -X POST https://llm.{DOMAIN}/v1/chat/completions -H 'content-type: application/json' -d '{{\"model\":\"auto\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}' | grep -iE '^HTTP|www-auth' | tr -d '\\r'"))
         d["ask"] = clean(wsl(f"{PY} drills/llmctl.py ask --as bob 'Write a Python function that parses an ISO-8601 timestamp and returns the Unix epoch.' 2>&1"))
-        d["route"] = clean(wsl(f"{PY} drills/llmctl.py route --as bob 2>&1"))
-        d["compare"] = clean(wsl(f"{PY} drills/llmctl.py compare --as bob 2>&1"))
+        d["route"] = clean(wsl(f"{PY} drills/llmctl.py route --as alice 2>&1", timeout=1500))
+        d["compare"] = clean(wsl(f"{PY} drills/llmctl.py compare --as alice 2>&1", timeout=1500))
         d["guard"] = clean(wsl(f"{PY} drills/llmctl.py guard --as alice 2>&1"))
         d["guardlog"] = clean(wsl("for d in presidio-guard nemo-guard; do kubectl -n llm logs deploy/$d --tail=200 | grep '\"event\": \"guard\"' | tail -3; done"))
         d["budget"] = clean(wsl(f"{PY} drills/llmctl.py budget --as bob --n 60 2>&1 | tail -14"))
@@ -265,7 +275,7 @@ async def main() -> None:
     await asyncio.sleep(0.6)
 
     async def s3():
-        await replay(page, [("llmctl.py route --as bob", drills["route"]), ("llmctl.py compare --as bob", drills["compare"])], spread=alen["routing"] * 0.5, hold=3.0)
+        await replay(page, [("llmctl.py route --as alice", drills["route"]), ("llmctl.py compare --as alice", drills["compare"])], spread=alen["routing"] * 0.5, hold=3.0)
     await demo.scene("Routing", NARRATION["routing"], s3, hold=1.0)
 
     # ---- 4 guard ----

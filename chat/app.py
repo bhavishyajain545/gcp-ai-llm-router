@@ -382,6 +382,19 @@ async def run_turn(u: dict[str, Any], cid: str, message: str, model: str, use_to
     with db() as conn:
         hist = conn.execute("SELECT role, content FROM chat_messages WHERE conversation_id=%s AND role IN ('user','assistant') ORDER BY id DESC LIMIT 12", (cid,)).fetchall()
     msgs = [{"role": "system", "content": SYSTEM}] + [{"role": h["role"], "content": h["content"] or ""} for h in reversed(hist)] + [{"role": "user", "content": message}]
+    # The gateway's mask can only rewrite role+content messages, so a tool round carrying personal data could not be
+    # masked there. Mask the conversation here first (presidio-guard /mask); every round of the tool loop is then clean.
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            pm = (await c.post(f"{PRESIDIO_URL}/mask", json={"messages": msgs})).json()
+        if pm.get("pii"):
+            msgs = pm["messages"]
+            meta["premasked"] = pm["pii"]
+    except Exception as exc:
+        meta["error"] = f"pre-mask failed: {str(exc)[:80]}"
+        yield sse({"type": "error", "status": 503, "message": "presidio-guard unavailable; not sending personal data unmasked"})
+        yield sse({"type": "answer", "content": "", "meta": meta})
+        return
     answer = ""
     # Gemini 3 carries its thought signature inside the tool-call id (460-580 chars); the semantic router's codec rejects
     # ids over ~512. So the router decides the first round, and a tool loop stays pinned to the tier that answered it

@@ -22,6 +22,8 @@ def test_only_simple_messages_can_be_masked():
     assert _simple([{"role": "user", "content": "hi"}])
     assert not _simple([{"role": "assistant", "content": None, "tool_calls": [{"id": "x"}]}])
     assert not _simple([{"role": "user", "content": [{"type": "text", "text": "hi"}]}])
+    # what agentgateway sends for a tool round: role+content only, but a tool message / empty assistant turn
+    assert not _simple([{"role": "user", "content": "hi"}, {"role": "assistant", "content": ""}, {"role": "tool", "content": "rows"}])
 
 
 def test_analyze_ignores_low_scores_and_empty():
