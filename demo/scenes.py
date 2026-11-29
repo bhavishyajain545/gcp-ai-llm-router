@@ -175,11 +175,12 @@ async def main() -> None:
         d["compare"] = clean(wsl(f"{PY} drills/llmctl.py compare --as bob 2>&1"))
         d["guard"] = clean(wsl(f"{PY} drills/llmctl.py guard --as alice 2>&1"))
         d["guardlog"] = clean(wsl("kubectl -n llm logs deploy/guard --tail=200 | grep '\"event\": \"guard\"' | tail -6"))
-        d["budget"] = clean(wsl(f"{PY} drills/llmctl.py budget --as ci --n 60 2>&1 | tail -14"))
+        d["budget"] = clean(wsl(f"{PY} drills/llmctl.py budget --as bob --n 60 2>&1 | tail -14"))
         d["ledger"] = clean(wsl("bash drills/ledger.sh 6 2>&1"))
         return d
 
     drills = await asyncio.to_thread(run_drills)
+    (HERE / "drills.json").write_text(json.dumps(drills, indent=1), encoding="utf-8")
     for k, v in drills.items():
         print(f"  {k}: {len(v)} chars")
     m = re.search(r"total list-price cost of the 12 prompts via auto: \$([0-9.]+)", drills["route"])
@@ -187,12 +188,12 @@ async def main() -> None:
     def cost_of(line: str) -> str:
         mm = re.search(r"cost \$([0-9.]+)", line or "")
         return mm.group(1) if mm else "?"
-    hits = sum(1 for l in drills["route"].splitlines() if (l.startswith("simple") and "flash-lite" in l) or (l.startswith("general") and "gemini-3.5-flash " in l) or (l.startswith(("coding", "reasoning")) and "3.8" in l))
+    hits = sum(1 for l in drills["route"].splitlines() if re.match(r"simple\s+->\s+gemini-3\.5-flash-lite", l) or re.match(r"general\s+->\s+gemini-3\.5-flash(?!-lite)", l) or re.match(r"(coding|reasoning)\s+->\s+gemini-3\.8", l))
     measured["routing"] = f"routing: {hits} of 12 prompts to the intended tier · ~130 ms to decide"
     measured["cost"] = f"cost of the 12 prompts: auto ${cost_of(comp.get('auto',''))} · all 3.8 Flash ${cost_of(comp.get('gemini-3.8-flash',''))} · all Flash-Lite ${cost_of(comp.get('gemini-3.5-flash-lite',''))}"
     jb = re.search(r"jailbreak \(blocked\)\n\s+(\d+) in (\d+) ms", drills["guard"])
     measured["guard"] = f"guard: PII masked before the model · jailbreak → {jb.group(1) if jb else 400} in {jb.group(2) if jb else '?'} ms, no model called"
-    bud = re.search(r"\n\s*(\d+): 429", drills["budget"])
+    bud = re.search(r"(?:^|\n)\s*(\d+): 429", drills["budget"])
     measured["budget"] = f"budget: 429 after {bud.group(1) if bud else '?'} long answers (50k tokens / user / hour)"
     print(f"pre-computed in {time.time() - t0:.0f}s; measured: {measured}")
 
@@ -201,6 +202,13 @@ async def main() -> None:
     if use_cdp:
         ui_llm = await demo.new_tab("http://127.0.0.1:15012/ui/llm/models")
         ui_mcp = await demo.new_tab("http://127.0.0.1:15011/ui/traffic/routes")
+        for t in (ui_llm, ui_mcp):  # the UI keeps its theme in localStorage; dark reads better on the dark timeline
+            try:
+                await t.evaluate("() => { localStorage.setItem('theme', 'dark'); document.documentElement.classList.add('dark'); }")
+                await t.reload(wait_until="load")
+                await t.evaluate("() => document.documentElement.classList.add('dark')")
+            except Exception:
+                pass
         chat_tab = await demo.new_tab(f"https://chat.{DOMAIN}/")
         if CI_URL:
             ci_tab = await demo.new_tab(CI_URL)
@@ -244,6 +252,7 @@ async def main() -> None:
             await asyncio.sleep(alen["door"] * 0.22)
             try:
                 await ui_llm.goto("http://127.0.0.1:15012/ui/llm/guardrails", wait_until="load", timeout=15000)
+                await ui_llm.evaluate("() => document.documentElement.classList.add('dark')")
             except Exception:
                 pass
             await asyncio.sleep(alen["door"] * 0.22)
@@ -270,8 +279,10 @@ async def main() -> None:
     tool_calls = 0
     if use_cdp and chat_tab is not None:
         try:
+            await demo._ctx.clear_cookies(domain=f"auth.{DOMAIN}")  # show the real sign-in, not an SSO shortcut
+            await demo._ctx.clear_cookies(domain=f"chat.{DOMAIN}")
             await chat_tab.goto(f"https://chat.{DOMAIN}/login", wait_until="commit")
-            await chat_tab.wait_for_selector("#username", timeout=15000)
+            await chat_tab.wait_for_selector("#username", timeout=20000)
             await asyncio.sleep(0.3)
             await chat_tab.fill("#username", "alice")
             await chat_tab.fill("#password", sec["ALICE_PASSWORD"])
@@ -300,6 +311,7 @@ async def main() -> None:
             await asyncio.sleep(3.0)
             try:
                 tool_calls += await chat_tab.locator("#turn-1 pre").count()
+                print("  turn 1:", (await chat_tab.locator("#turn-1").inner_text())[:400].replace("\n", " | "))
             except Exception:
                 pass
             q2 = "Draft a short reply to Arjun Nair (arjun.nair1@example.in, +91 94370 48024) telling him his refund is approved."
@@ -321,7 +333,7 @@ async def main() -> None:
     await asyncio.sleep(0.6)
 
     async def s6():
-        await replay(page, [("llmctl.py budget --as ci --n 60   # long answers in a loop", drills["budget"])], spread=alen["budget"] * 0.4, hold=3.0)
+        await replay(page, [("llmctl.py budget --as bob --n 60   # long answers in a loop", drills["budget"])], spread=alen["budget"] * 0.4, hold=3.0)
     await demo.scene("Budget", NARRATION["budget"], s6, hold=1.0)
 
     # ---- 7 ledger + MCP gateway UI ----

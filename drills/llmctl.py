@@ -76,8 +76,15 @@ def cost(model: str, usage: dict) -> float:
 
 def chat(tok: str, prompt: str, model: str = "auto", max_tokens: int = 300) -> dict:
     t0 = time.perf_counter()
-    r = httpx.post(f"{LLM_URL}/chat/completions", headers={"Authorization": f"Bearer {tok}", "content-type": "application/json"},
-                   json={"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.2}, timeout=120)
+    for attempt in range(3):  # transient DNS / connection hiccups must not abort a 12-prompt drill
+        try:
+            r = httpx.post(f"{LLM_URL}/chat/completions", headers={"Authorization": f"Bearer {tok}", "content-type": "application/json"},
+                           json={"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.2}, timeout=120)
+            break
+        except (httpx.ConnectError, httpx.ReadTimeout, httpx.RemoteProtocolError) as exc:
+            if attempt == 2:
+                return {"status": 0, "ms": round((time.perf_counter() - t0) * 1000), "headers": {}, "error": {"message": f"{type(exc).__name__}: {exc}"[:200]}, "model": "", "usage": {}, "cost": 0.0}
+            time.sleep(2)
     ms = (time.perf_counter() - t0) * 1000
     out = {"status": r.status_code, "ms": round(ms), "headers": {k: v for k, v in r.headers.items() if k.startswith("x-vsr") or k in ("x-selected-model",)}}
     try:
