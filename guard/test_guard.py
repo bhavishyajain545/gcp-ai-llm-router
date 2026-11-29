@@ -6,11 +6,11 @@ from app import _simple, analyze, mask  # noqa: E402
 
 
 def test_mask_email_phone_pan():
-    text, counts = mask("Contact Arjun Nair at arjun.nair1@example.in or +91 94370 48024, PAN NTKPL1151Q, card 4111 1111 1111 1234")
+    text, counts = mask("Contact Arjun Nair at arjun.nair1@example.in or +91 94370 48024, PAN NTKPL1151Q, card 4111 1111 1111 1111")
     assert "arjun.nair1@example.in" not in text and "<EMAIL_ADDRESS>" in text
-    assert "94370 48024" not in text
-    assert "4111 1111 1111 1234" not in text and "<CREDIT_CARD>" in text
-    assert counts.get("EMAIL_ADDRESS") == 1 and counts.get("CREDIT_CARD") == 1
+    assert "94370 48024" not in text and "<IN_PHONE>" in text
+    assert "4111 1111 1111 1111" not in text and "<CREDIT_CARD>" in text
+    assert counts.get("EMAIL_ADDRESS") == 1 and counts.get("CREDIT_CARD") == 1 and counts.get("IN_PHONE") == 1
 
 
 def test_plain_ops_text_untouched():

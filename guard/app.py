@@ -19,17 +19,22 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from presidio_analyzer import AnalyzerEngine
+from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
 from presidio_anonymizer import AnonymizerEngine
 from presidio_anonymizer.entities import OperatorConfig
 
-ENTITIES = [e for e in os.environ.get("GUARD_ENTITIES", "PERSON,EMAIL_ADDRESS,PHONE_NUMBER,CREDIT_CARD,IN_PAN,IN_AADHAAR,IBAN_CODE,US_SSN").split(",") if e]
+ENTITIES = [e for e in os.environ.get("GUARD_ENTITIES", "PERSON,EMAIL_ADDRESS,PHONE_NUMBER,IN_PHONE,CREDIT_CARD,IN_PAN,IN_AADHAAR,IBAN_CODE,US_SSN").split(",") if e]
 SCORE = float(os.environ.get("GUARD_SCORE_THRESHOLD", "0.5"))
 OUTPUT_CHECK = os.environ.get("GUARD_OUTPUT_CHECK", "1") == "1"
 RAILS_DIR = os.environ.get("GUARD_RAILS_DIR", "/app/rails")
 
 app = FastAPI(title="guard")
 analyzer = AnalyzerEngine()
+# Presidio's phone recognizer is tuned for a few regions; Indian mobiles (+91 98765 43210 / 9876543210) need their own.
+analyzer.registry.add_recognizer(PatternRecognizer(
+    supported_entity="IN_PHONE", name="IN_PHONE",
+    patterns=[Pattern("in_mobile", r"(?<!\d)(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)", 0.6)],
+    context=["phone", "mobile", "call", "whatsapp", "contact"]))
 anonymizer = AnonymizerEngine()
 stats: Counter = Counter()
 _rails = None
