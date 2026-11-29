@@ -31,117 +31,117 @@ On the way back the guard masks personal data the model produced.
 The guard is Presidio and NeMo Guardrails; its judge model goes through the same egress.
 
 9
-00:00:56,990 --> 00:00:57,925
+00:00:56,209 --> 00:00:57,143
 The door first.
 
 10
-00:00:57,925 --> 00:00:59,731
+00:00:57,143 --> 00:00:58,950
 Without a token, four-oh-one.
 
 11
-00:00:59,731 --> 00:01:12,377
+00:00:58,950 --> 00:01:11,596
 With bob's token and model auto, a coding question comes back from Gemini 3.8 Flash, and the response headers say why: decision coding, selected model, and the hundred-odd milliseconds the router needed.
 
 12
-00:01:12,377 --> 00:01:24,774
+00:01:11,596 --> 00:01:23,993
 This is agentgateway's own UI, port-forwarded from the cluster: the two listeners, the models behind the front, the guard webhooks and the token budget as policies, and the egress route to Vertex AI.
 
 13
-00:01:24,774 --> 00:01:28,574
+00:01:23,993 --> 00:01:27,793
 Nothing in it is hand-made; it is the YAML in the repository.
 
 14
-00:01:39,932 --> 00:01:45,834
+00:01:36,317 --> 00:01:42,219
 Twelve prompts across four kinds: small talk, general questions, code, and reasoning.
 
 15
-00:01:45,834 --> 00:01:54,305
+00:01:42,219 --> 00:01:50,691
 The router sends the greeting to Flash-Lite, the general questions to Flash, and every code and maths prompt to 3.8 Flash.
 
 16
-00:01:54,305 --> 00:02:01,110
+00:01:50,691 --> 00:01:57,495
 One miss: a rephrase request landed in the coding bucket, an expensive choice, not a wrong answer.
 
 17
-00:02:01,110 --> 00:02:12,428
+00:01:57,495 --> 00:02:08,813
 Pinned to each tier, the same twelve prompts cost less on Flash-Lite and more on 3.8 Flash; auto sits in between, spending the strong model only where it mattered.
 
 18
-00:02:14,532 --> 00:02:16,047
+00:02:10,967 --> 00:02:12,482
 The guard, three ways.
 
 19
-00:02:16,047 --> 00:02:26,443
+00:02:12,482 --> 00:02:22,877
 A prompt with a customer's name, e-mail, phone and card: Presidio masks them before the model sees anything, and the guard's log counts what it masked.
 
 20
-00:02:26,443 --> 00:02:37,596
+00:02:22,877 --> 00:02:34,031
 A jailbreak: NeMo's self-check-input rail answers yes, block, and the door returns four hundred with a guardrail error; no model was called, no tokens were spent.
 
 21
-00:02:37,596 --> 00:02:42,828
+00:02:34,031 --> 00:02:39,263
 And a normal operations question passes with a judge call of under a second.
 
 22
-00:02:44,442 --> 00:02:45,753
+00:02:40,865 --> 00:02:42,177
 Now the application.
 
 23
-00:02:45,753 --> 00:02:48,245
+00:02:42,177 --> 00:02:44,669
 ops-chat signs in with Keycloak, once.
 
 24
-00:02:48,245 --> 00:03:01,884
+00:02:44,669 --> 00:02:58,307
 The same token opens the LLM door and the MCP gateway from project one, so the model gets the user's own tools, and every tool call runs under alice's identity, through the same approvals and the same ledger.
 
 25
-00:03:01,884 --> 00:03:03,457
+00:02:58,307 --> 00:02:59,881
 I ask about the cluster.
 
 26
-00:03:03,457 --> 00:03:14,604
+00:02:59,881 --> 00:03:11,028
 The model asks for the pods, the gateway answers, and the reply arrives with the panel showing the guard verdict, the tier that answered, tokens, cost and the tool trail.
 
 27
-00:03:14,604 --> 00:03:20,178
+00:03:11,028 --> 00:03:16,601
 Then a message with personal data: the preview shows exactly what the guard replaced.
 
 28
-00:03:22,264 --> 00:03:24,324
+00:03:24,520 --> 00:03:26,579
 Budgets are enforced, not reported.
 
 29
-00:03:24,324 --> 00:03:29,444
+00:03:26,579 --> 00:03:31,699
 Each user has fifty thousand tokens an hour at the door, prompt and completion counted.
 
 30
-00:03:29,444 --> 00:03:36,506
+00:03:31,699 --> 00:03:38,761
 A client asking for long answers in a loop gets a few dozen of them, and then four-twenty-nine until the bucket refills.
 
 31
-00:03:36,506 --> 00:03:41,920
+00:03:38,761 --> 00:03:44,176
 The limit is keyed on the token's subject, so one noisy agent cannot spend the team's share.
 
 32
-00:03:44,026 --> 00:03:46,023
+00:03:46,294 --> 00:03:48,290
 Two ledgers, no database to run.
 
 33
-00:03:46,023 --> 00:04:02,247
+00:03:48,290 --> 00:04:04,514
 The front door's access log in BigQuery says who asked for which model, which tier answered, tokens and dollars; the egress log lists every Gemini call on the platform by model, including the guard's own judge calls; and the guard's decisions sit next to them.
 
 34
-00:04:02,247 --> 00:04:09,610
+00:04:04,514 --> 00:04:11,878
 The MCP gateway from project one has the same UI; here is its playground listing the tools a signed-in user would get.
 
 35
-00:04:11,214 --> 00:04:25,021
+00:04:13,481 --> 00:04:27,288
 In the repository: the gateway configuration with both listeners, the router's decisions, the guard with its rails and tests, the app, the drills with their numbers, the conformance pipeline, and the teardown.
 
 36
-00:04:25,021 --> 00:04:29,909
+00:04:27,288 --> 00:04:32,176
 Next in the series: n8n on the same platform, entering through both doors.
 
 37
-00:04:29,909 --> 00:04:31,230
+00:04:32,176 --> 00:04:33,497
 Thanks for watching.

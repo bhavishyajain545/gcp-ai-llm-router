@@ -2,41 +2,41 @@
   {
     "title": "Architecture",
     "start": 0.3,
-    "end": 55.68
+    "end": 55.0
   },
   {
     "title": "The door",
-    "start": 56.99,
-    "end": 98.86
+    "start": 56.21,
+    "end": 95.24
   },
   {
     "title": "Routing",
-    "start": 99.93,
-    "end": 133.44
+    "start": 96.32,
+    "end": 129.82
   },
   {
     "title": "Guard",
-    "start": 134.53,
-    "end": 163.84
+    "start": 130.97,
+    "end": 160.26
   },
   {
     "title": "ops-chat",
-    "start": 164.44,
-    "end": 201.19
+    "start": 160.87,
+    "end": 203.41
   },
   {
     "title": "Budget",
-    "start": 202.26,
-    "end": 222.93
+    "start": 204.52,
+    "end": 225.18
   },
   {
     "title": "Ledger",
-    "start": 224.03,
-    "end": 250.61
+    "start": 226.29,
+    "end": 252.88
   },
   {
     "title": "Wrap-up",
-    "start": 251.21,
-    "end": 273.53
+    "start": 253.48,
+    "end": 275.7
   }
 ]

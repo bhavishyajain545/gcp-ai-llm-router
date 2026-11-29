@@ -48,11 +48,11 @@ python drills/llmctl.py ask --as bob "Prove binary search is O(log n)"   # -> ge
 
 | | |
 |---|---|
-| Routing | RESULT_ROUTING |
-| Cost | RESULT_COST |
-| Guard | RESULT_GUARD |
-| Door overhead | RESULT_OVERHEAD |
-| App | RESULT_APP |
+| Routing | **11 of 12** prompts to the intended tier (greeting → Flash-Lite, general → Flash, code and maths → 3.8 Flash); the one miss sent a rephrase request to the strong tier; ~130 ms per decision |
+| Cost | the 12 prompts: **$0.00377** via `auto` vs $0.00431 all on 3.8 Flash vs $0.00046 all on Flash-Lite (list prices, 120-token answers); the saving grows with answer length |
+| Guard | PII masked before the model in every drill call (Presidio, counted in the log); the jailbreak refused with **400** in **1598 ms** by NeMo's self-check-input rail, no model call; normal questions pass with a ~0.6 s judge |
+| Door overhead | guard judge ~0.6 s + routing decision ~0.13 s on top of the model call; the egress itself adds the same ~20 ms as in project 1 |
+| App | ops-chat: **2** tool call(s) through the MCP gateway as alice in the recorded conversation (pods + deployments), answer in ~8 s; the second message's personal data masked; budget drill: **429 after 15** long answers (50k tokens/hour) |
 
 ## What is where
 
