@@ -130,9 +130,9 @@ NARRATION = {
         "guardrail error; no model was called, no tokens were spent. And a normal operations question passes with a judge call of under a second."
     ),
     "chat": (
-        "Now the application. ops-chat signs in with Keycloak, once. Conversations live in Postgres; the Connections panel lists the MCP servers registered for this user, the platform gateway built in under "
-        "her own token, and the models the door offers. I ask about the cluster. The steps stream in: both guards pass, the router sends it to 3.8 Flash, the model calls the pod tools through the MCP gateway "
-        "as alice, and the answer renders with tokens, cost and the trail. Then a message with personal data: Presidio masks it before the model, and the reply comes back with placeholders."
+        "Now the application, a React front end on a FastAPI back end. ops-chat signs in with Keycloak, once. Conversations live in Postgres; the Connections tab lists the MCP servers registered for this user, "
+        "the platform gateway built in under her own token, and more can be probed and added. I ask about the cluster. The steps stream in: both guards pass, the router picks a tier, the model calls the pod tools "
+        "through the MCP gateway as alice, and the answer renders with tokens, cost and the trail; the inspector switches to what happened under the hood. Then a message with personal data: Presidio masks it before the model, and the reply comes back with placeholders."
     ),
     "budget": (
         "Budgets are enforced, not reported. Each user has fifty thousand tokens an hour at the door, prompt and completion counted. A client asking for long answers in a loop gets a few dozen of them, and "

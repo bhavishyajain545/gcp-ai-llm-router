@@ -24,10 +24,12 @@ Second project of the AI-platform series (same GKE Autopilot cluster, Keycloak, 
 6. **ops-chat** is the application: Keycloak sign-in; conversations in Postgres; a **Connections** panel where MCP
    servers are registered per user (the platform MCP gateway is built in, under the user's own token; more
    Streamable-HTTP servers can be added and toggled) and models are discovered from the door; a live step stream per
-   turn (guard verdicts → tier chosen → tool calls → answer), Markdown and code rendering, "under the hood" numbers.
+   turn (guard verdicts → tier chosen → tool calls → answer), Markdown and code rendering, an inspector with
+   "under the hood" numbers (guards, routing, tokens, cost, latency split, tool trail). The UI is a React 19 +
+   TypeScript + Tailwind 4 app (Vite) built in the image; the backend is FastAPI with SSE for the step stream.
 
 - Demo video: [`demo/demo.mp4`](demo/demo.mp4) · docs: [`docs/index.html`](docs/index.html)
-- Gateway config: [`gateway/config.yaml.tpl`](gateway/config.yaml.tpl) · router: [`vsr/config.yaml.tpl`](vsr/config.yaml.tpl) · guards: [`guards/presidio/app.py`](guards/presidio/app.py), [`guards/nemo/app.py`](guards/nemo/app.py) · ledger: [`ledger/app.py`](ledger/app.py) · app: [`chat/app.py`](chat/app.py)
+- Gateway config: [`gateway/config.yaml.tpl`](gateway/config.yaml.tpl) · router: [`vsr/config.yaml.tpl`](vsr/config.yaml.tpl) · guards: [`guards/presidio/app.py`](guards/presidio/app.py), [`guards/nemo/app.py`](guards/nemo/app.py) · ledger: [`ledger/app.py`](ledger/app.py) · app: [`chat/app.py`](chat/app.py) + [`chat/web/`](chat/web/) (React)
 - Hostnames: `llm.jainosoft.com` (OpenAI-compatible), `chat.jainosoft.com` (the app), `ledger.jainosoft.com` · **Rebuild: [`REBUILD.md`](REBUILD.md)**
 
 ## Use it
@@ -71,7 +73,8 @@ gateway/     config.yaml.tpl: front (JWT, two guard webhooks per direction, toke
 vsr/         config.yaml.tpl (schema v0.3: providers → egress, signals, decisions), envoy.yaml (ext_proc, one egress cluster)
 guards/      presidio/ (mask webhook + /check + tests), nemo/ (judge webhook + /check, rails/config.yml + prompts.yml)
 ledger/      app.py: OTLP/HTTP JSON receiver -> llm_access, /guard-event -> guard_events, the ledger page
-chat/        app.py (OIDC, connections, conversations, streamed turns, MCP tool loop), templates/app.html
+chat/        app.py (FastAPI: OIDC, connections, conversations, SSE turns, MCP tool loop) + web/ (React 19 + TS + Tailwind 4,
+             Vite; built in the Dockerfile's node stage into static/)
 k8s/         namespace llm: llm-gateway (Workload Identity), vsr (+PVC), presidio-guard, nemo-guard, ledger, chat
 terraform/   sa-llm-gateway (aiplatform.user) + WI binding, log sink for namespace llm → BigQuery audit
 drills/      llmctl.py (token, ask, route, compare, guard, budget), ledger.sh (BigQuery)

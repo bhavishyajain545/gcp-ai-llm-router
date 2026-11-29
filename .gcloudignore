@@ -1,0 +1,8 @@
+.git
+.github
+chat/web/node_modules
+chat/static
+demo/
+docs/
+terraform/.terraform
+**/__pycache__

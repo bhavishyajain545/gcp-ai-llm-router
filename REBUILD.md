@@ -48,7 +48,10 @@ git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm
   are created once in the platform Postgres (`mcp` db); see the SQL in the deploy notes.
 - **ops-chat** keeps conversations, messages (with per-turn meta) and registered MCP servers in Postgres
   (`chat_conversations`, `chat_messages`, `chat_servers`); the built-in server is the platform MCP gateway under the
-  user's own token, extra servers carry their own bearer token. `/api/chat` streams step events as SSE from a POST
+  user's own token, extra servers carry their own bearer token. The UI is a React app in `chat/web/` (Vite +
+  TypeScript + Tailwind 4): the Dockerfile's node stage runs `tsc --noEmit` and `vite build` into `static/`, which
+  FastAPI serves (`/` → index.html, `/assets` hashed files); for local UI work run `npm run dev` in `chat/web/` (it
+  proxies `/api`, `/login`, `/auth`, `/logout` to a backend on :8090). `/api/chat` streams step events as SSE from a POST
   (parsed with `fetch` + `ReadableStream`); the model call itself is non-streaming so the response guards can mask.
 - **NeMo's judge through the egress.** `engine: openai` + `parameters.base_url: http://llm-gateway…:4100/v1` with a
   dummy `OPENAI_API_KEY`: the guard's own LLM calls are metered like everyone else's, and no Gemini key exists anywhere.

@@ -9,3 +9,5 @@ demo/_video/
 demo/take*.log
 demo/_login.log
 demo/measured.json
+chat/static/
+chat/web/node_modules/

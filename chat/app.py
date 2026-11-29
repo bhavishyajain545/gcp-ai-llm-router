@@ -22,8 +22,8 @@ import httpx
 import psycopg
 from authlib.integrations.starlette_client import OAuth
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from fastapi.templating import Jinja2Templates
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -48,7 +48,9 @@ SYSTEM = ("You are the operations assistant of a small platform team. Tools reac
 
 app = FastAPI(title="ops-chat")
 app.add_middleware(SessionMiddleware, secret_key=os.environ["SESSION_SECRET"], https_only=PUBLIC_URL.startswith("https"), same_site="lax")
-templates = Jinja2Templates(directory="templates")
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.environ.get("STATIC_DIR", "static"))  # the built React UI (web/ -> Vite)
+if os.path.isdir(os.path.join(STATIC, "assets")):
+    app.mount("/assets", StaticFiles(directory=os.path.join(STATIC, "assets")), name="assets")
 oauth = OAuth()
 oauth.register("keycloak", client_id=CLIENT_ID, client_secret=CLIENT_SECRET, server_metadata_url=f"{ISSUER}/.well-known/openid-configuration",
                client_kwargs={"scope": "openid profile email"})
@@ -168,10 +170,16 @@ def health():
     return {"ok": True}
 
 
-@app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/session")
+def api_session(request: Request):
+    """Who is signed in (or null) plus the two doors; the UI decides between the sign-in page and the app."""
     u = user_of(request)
-    return templates.TemplateResponse(request, "app.html", {"request": request, "user": u, "llm_url": LLM_PUBLIC_URL, "mcp_url": MCP_PUBLIC_URL})
+    return {"user": {"sub": u["sub"], "name": u["name"], "email": u["email"], "roles": u["roles"]} if u else None, "llm_url": LLM_PUBLIC_URL, "mcp_url": MCP_PUBLIC_URL}
 
 
 # ---------------------------------------------------------------------------
