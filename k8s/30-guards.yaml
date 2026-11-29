@@ -44,7 +44,10 @@ spec:
   replicas: 1
   selector: {matchLabels: {app: nemo-guard}}
   template:
-    metadata: {labels: {app: nemo-guard}}
+    metadata:
+      labels: {app: nemo-guard}
+      annotations:
+        checksum/rails: "${RAILS_SHA}"
     spec:
       containers:
       - name: nemo-guard
@@ -56,3 +59,8 @@ spec:
         resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {cpu: "1", memory: 1Gi}}
         startupProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 5, failureThreshold: 60}
         readinessProbe: {httpGet: {path: /health, port: 8000}, periodSeconds: 10}
+        volumeMounts:
+        - {name: rails, mountPath: /app/rails, readOnly: true}
+      volumes:
+      - name: rails
+        configMap: {name: nemo-rails}

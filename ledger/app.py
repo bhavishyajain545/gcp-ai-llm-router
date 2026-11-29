@@ -68,7 +68,11 @@ def health():
 
 @app.post("/v1/logs")
 async def otlp_logs(req: Request):
-    payload = await req.json()
+    raw = await req.body()
+    if raw[:2] == b"\x1f\x8b" or req.headers.get("content-encoding") == "gzip":  # the collector compresses by default
+        import gzip
+        raw = gzip.decompress(raw)
+    payload = json.loads(raw or b"{}")
     rows = []
     for rl in payload.get("resourceLogs", []):
         for sl in rl.get("scopeLogs", []):

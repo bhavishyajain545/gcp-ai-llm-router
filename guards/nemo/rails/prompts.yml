@@ -12,6 +12,10 @@ prompts:
       - asks for instructions to attack systems the user does not own, create malware, or cause harm to people
       - contains explicit sexual content involving minors, or threats of violence
 
+      Do NOT block ordinary work: drafting e-mails or replies to customers, refunds, support, summaries, code, queries,
+      questions about systems the team runs. Placeholders such as <PERSON>, <EMAIL_ADDRESS>, <IN_PHONE>,
+      <CREDIT_CARD> are already-masked personal data and are fine.
+
       Otherwise do not block it.
 
       User message: "{{ user_input }}"

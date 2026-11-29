@@ -11,7 +11,7 @@ tfv() { grep -E "^$1" terraform/terraform.tfvars | cut -d'"' -f2; }
 export PROJECT_ID="$(tfv project_id)" REGION="$(tfv region)" DOMAIN="$(tfv domain)"
 export REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/apps"
 export IMAGE_TAG="$(cat .image_tag 2>/dev/null || echo v1)"
-SUB_VARS='${PROJECT_ID} ${REGION} ${DOMAIN} ${REGISTRY} ${IMAGE_TAG} ${CONFIG_SHA} ${VSR_SHA}'
+SUB_VARS='${PROJECT_ID} ${REGION} ${DOMAIN} ${REGISTRY} ${IMAGE_TAG} ${CONFIG_SHA} ${VSR_SHA} ${RAILS_SHA}'
 say() { printf '\n== %s\n' "$*"; }
 k() { kubectl "$@"; }
 apply_tpl() { envsubst "$SUB_VARS" < "$1" | k apply -f -; }
@@ -53,6 +53,8 @@ apps() {
   say "apps: ledger, presidio-guard, nemo-guard, chat (images $IMAGE_TAG)"
   secrets
   apply_tpl k8s/50-ledger.yaml >/dev/null
+  k -n llm create configmap nemo-rails --dry-run=client -o yaml --from-file=config.yml=guards/nemo/rails/config.yml --from-file=prompts.yml=guards/nemo/rails/prompts.yml | k apply -f - >/dev/null
+  export RAILS_SHA="$(cat guards/nemo/rails/config.yml guards/nemo/rails/prompts.yml | sha256sum | cut -c1-16)"
   apply_tpl k8s/30-guards.yaml >/dev/null
   apply_tpl k8s/40-chat.yaml >/dev/null
   for d in ledger presidio-guard nemo-guard chat; do k -n llm rollout status deploy/$d --timeout=10m; done
