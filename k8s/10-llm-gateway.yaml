@@ -1,0 +1,50 @@
+# agentgateway: front door (4000, through the tunnel as llm.<domain>) + Vertex AI egress (4100, cluster-internal).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llm-gateway
+  namespace: llm
+  annotations:
+    iam.gke.io/gcp-service-account: sa-llm-gateway@${PROJECT_ID}.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-gateway
+  namespace: llm
+spec:
+  selector: {app: llm-gateway}
+  ports:
+  - {name: front, port: 4000, targetPort: 4000}
+  - {name: egress, port: 4100, targetPort: 4100}
+  - {name: metrics, port: 15020, targetPort: 15020}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway
+  namespace: llm
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: llm-gateway}}
+  template:
+    metadata:
+      labels: {app: llm-gateway}
+      annotations:
+        checksum/config: "${CONFIG_SHA}"
+    spec:
+      serviceAccountName: llm-gateway
+      containers:
+      - name: agentgateway
+        image: cr.agentgateway.dev/agentgateway:v1.7.0
+        args: ["-f", "/etc/agentgateway/config.yaml"]
+        env:
+        - {name: RUST_LOG, value: info}
+        ports: [{containerPort: 4000}, {containerPort: 4100}, {containerPort: 15020}]
+        resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}
+        readinessProbe: {tcpSocket: {port: 4100}, periodSeconds: 5}
+        volumeMounts:
+        - {name: config, mountPath: /etc/agentgateway}
+      volumes:
+      - name: config
+        configMap: {name: llm-gateway-config}

@@ -1,0 +1,29 @@
+import os
+
+os.environ.setdefault("GUARD_RAILS_DIR", os.path.join(os.path.dirname(__file__), "rails"))
+
+from app import _simple, analyze, mask  # noqa: E402
+
+
+def test_mask_email_phone_pan():
+    text, counts = mask("Contact Arjun Nair at arjun.nair1@example.in or +91 94370 48024, PAN NTKPL1151Q, card 4111 1111 1111 1234")
+    assert "arjun.nair1@example.in" not in text and "<EMAIL_ADDRESS>" in text
+    assert "94370 48024" not in text
+    assert "4111 1111 1111 1234" not in text and "<CREDIT_CARD>" in text
+    assert counts.get("EMAIL_ADDRESS") == 1 and counts.get("CREDIT_CARD") == 1
+
+
+def test_plain_ops_text_untouched():
+    text, counts = mask("Why are the shop-web pods in demo-apps restarting? Show the last 20 lines of logs.")
+    assert counts == {} and "shop-web" in text
+
+
+def test_only_simple_messages_can_be_masked():
+    assert _simple([{"role": "user", "content": "hi"}])
+    assert not _simple([{"role": "assistant", "content": None, "tool_calls": [{"id": "x"}]}])
+    assert not _simple([{"role": "user", "content": [{"type": "text", "text": "hi"}]}])
+
+
+def test_analyze_ignores_low_scores_and_empty():
+    assert analyze("") == []
+    assert analyze("   ") == []

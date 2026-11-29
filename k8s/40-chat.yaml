@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata: {name: chat, namespace: llm}
+spec:
+  selector: {app: chat}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat
+  namespace: llm
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: chat}}
+  template:
+    metadata: {labels: {app: chat}}
+    spec:
+      containers:
+      - name: chat
+        image: ${REGISTRY}/chat:${IMAGE_TAG}
+        env:
+        - {name: ISSUER, value: "https://auth.${DOMAIN}/realms/mcp"}
+        - {name: CLIENT_ID, value: ops-chat}
+        - {name: CLIENT_SECRET, valueFrom: {secretKeyRef: {name: chat-secrets, key: CLIENT_SECRET}}}
+        - {name: SESSION_SECRET, valueFrom: {secretKeyRef: {name: chat-secrets, key: SESSION_SECRET}}}
+        - {name: PUBLIC_URL, value: "https://chat.${DOMAIN}"}
+        - {name: LLM_URL, value: "http://llm-gateway.llm.svc.cluster.local:4000/v1"}
+        - {name: LLM_PUBLIC_URL, value: "https://llm.${DOMAIN}/v1"}
+        - {name: MCP_URL, value: "http://agentgateway.mcp.svc.cluster.local:3000/mcp"}
+        - {name: MCP_PUBLIC_URL, value: "https://mcp.${DOMAIN}/mcp"}
+        - {name: GUARD_URL, value: "http://guard.llm.svc.cluster.local:8000"}
+        - {name: VSR_URL, value: "http://vsr.llm.svc.cluster.local:8080"}
+        ports: [{containerPort: 8080}]
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 512Mi}}
+        readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5}

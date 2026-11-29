@@ -1,0 +1,77 @@
+# vLLM Semantic Router v0.4.0 (ext_proc) + Envoy sidecar. The domain classifier (Vela-1.0-Encoder-307M-Domain, ~2.4 GB)
+# is downloaded from Hugging Face on first start into the PVC and reused afterwards.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vsr-models
+  namespace: llm
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vsr
+  namespace: llm
+spec:
+  selector: {app: vsr}
+  ports:
+  - {name: http, port: 8801, targetPort: 8801}
+  - {name: api, port: 8080, targetPort: 8080}
+  - {name: metrics, port: 9190, targetPort: 9190}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vsr
+  namespace: llm
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: vsr}}
+  template:
+    metadata:
+      labels: {app: vsr}
+      annotations:
+        checksum/config: "${VSR_SHA}"
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: router
+        image: ghcr.io/vllm-project/semantic-router/extproc:v0.4.0
+        args: ["--secure=false"]
+        env:
+        - {name: LD_LIBRARY_PATH, value: /app/lib}
+        - {name: HOME, value: /tmp}
+        - {name: TMPDIR, value: /tmp}
+        - {name: HF_HOME, value: /app/models/.cache/huggingface}
+        - {name: VLLM_SR_CONFIG_BACKUP_DIR, value: /app/models/.vllm-sr/config-backups}
+        ports: [{containerPort: 50051, name: grpc}, {containerPort: 8080, name: api}, {containerPort: 9190, name: metrics}]
+        resources: {requests: {cpu: "1", memory: 5Gi, ephemeral-storage: 2Gi}, limits: {cpu: "2", memory: 5Gi, ephemeral-storage: 2Gi}}
+        startupProbe: {grpc: {port: 50051}, periodSeconds: 10, failureThreshold: 180, timeoutSeconds: 5}
+        readinessProbe: {grpc: {port: 50051}, periodSeconds: 15, timeoutSeconds: 10, failureThreshold: 5}
+        livenessProbe: {grpc: {port: 50051}, periodSeconds: 30, timeoutSeconds: 10, failureThreshold: 5}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+        volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+        - {name: config, mountPath: /app/config/config.yaml, subPath: config.yaml, readOnly: true}
+        - {name: models, mountPath: /app/models}
+      - name: envoy
+        image: envoyproxy/envoy:v1.35.3
+        args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+        ports: [{containerPort: 8801, name: http}]
+        resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+        readinessProbe: {tcpSocket: {port: 8801}, periodSeconds: 10}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+        volumeMounts:
+        - {name: envoy, mountPath: /etc/envoy, readOnly: true}
+      volumes:
+      - {name: tmp, emptyDir: {}}
+      - name: config
+        configMap: {name: vsr-config}
+      - name: envoy
+        configMap: {name: vsr-envoy}
+      - name: models
+        persistentVolumeClaim: {claimName: vsr-models}

@@ -1,0 +1,20 @@
+# NeMo Guardrails: the judge model is Gemini, reached through the platform's own LLM gateway egress (OpenAI-compatible),
+# so even the guard's calls are metered. Personal data is handled by Presidio in app.py (mask, with counts), the
+# rails here decide jailbreak / off-topic input and unsafe output.
+models:
+  - type: main
+    engine: openai
+    model: gemini-3.5-flash-lite
+    api_key_env_var: OPENAI_API_KEY
+    parameters:
+      base_url: http://llm-gateway.llm.svc.cluster.local:4100/v1
+      temperature: 0.0
+      max_tokens: 16
+
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output

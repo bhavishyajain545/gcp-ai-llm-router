@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ops-chat</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/2.0.4/htmx.min.js"></script>
+<style>
+:root{--bg:#0b1020;--card:#121a2f;--line:#223055;--fg:#e8ecf5;--mut:#8b97b8;--ok:#36c38c;--warn:#f5b942;--bad:#ff6b6b;--acc:#6aa6ff;--vio:#b68cff}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;gap:18px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:#0e1529}
+header b{font-size:16px}header a{color:var(--mut);text-decoration:none}.sp{flex:1}.mut{color:var(--mut)}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1500px;margin:0 auto;padding:16px 20px 60px;min-height:calc(100vh - 54px)}
+.col{min-width:0}h2{font-size:12px;margin:14px 0 6px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.turn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.q{color:#c9d6ff;margin-bottom:8px}.q b{color:var(--acc)}.a{white-space:pre-wrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;font-size:13px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px}.kv div:nth-child(odd){color:var(--mut)}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}.pass{color:var(--ok)}.mask{color:var(--warn)}.reject{color:var(--bad)}
+code{font:12px ui-monospace,Consolas,monospace;color:#c9d6ff;word-break:break-word}pre{margin:4px 0;white-space:pre-wrap;font:12px ui-monospace,Consolas,monospace;color:#c9d6ff;background:#0b1326;border:1px solid var(--line);border-radius:8px;padding:8px;max-height:220px;overflow:auto}
+form.ask{position:sticky;bottom:0;background:var(--bg);padding:10px 0;display:flex;gap:8px;align-items:center}
+input[type=text]{flex:1;background:#0e1529;border:1px solid var(--line);color:var(--fg);padding:10px 12px;border-radius:10px;font-size:15px}
+select{background:#0e1529;border:1px solid var(--line);color:var(--fg);padding:9px;border-radius:10px}
+.btn{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#1a2545;color:var(--fg);cursor:pointer;font-weight:600;text-decoration:none}
+.tools{display:flex;flex-wrap:wrap;gap:6px}.tools span{font:11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--mut)}
+.err{color:var(--bad)}.htmx-request .spin{display:inline-block}.spin{display:none;color:var(--mut)}
+</style></head>
+<body><header><b>ops-chat</b><span class="mut">LLM door <code>{{ llm_url }}</code> · tools via <code>{{ mcp_url }}</code></span><span class="sp"></span>
+{% if user %}<span class="mut">{{ user.name }} · {{ user.roles|join(', ') }}</span><a href="/logout">sign out</a>{% else %}<a class="btn" href="/login">Sign in with Keycloak</a>{% endif %}</header>
+<main>
+<div class="col">
+  {% if not user %}<div class="panel">Sign in to chat. The same Keycloak token is used for the LLM router (model <b>auto</b>: the semantic router picks a Gemini tier, the guard masks personal data and blocks jailbreaks) and for the MCP gateway (your tools, your role).</div>{% endif %}
+  <div id="turns">{% for t in turns %}{% set i = loop.index %}{% include "_turn.html" %}{% endfor %}</div>
+  {% if user %}
+  <form class="ask" hx-post="/ask" hx-target="#turns" hx-swap="beforeend" hx-on::after-request="this.reset(); window.scrollTo(0, document.body.scrollHeight)">
+    <input type="text" name="message" placeholder="Ask about the cluster, the database, the project… or anything" autocomplete="off" required>
+    <select name="model">{% for m in models %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select>
+    <label class="mut"><input type="checkbox" name="use_tools" checked> tools</label>
+    <button class="btn">Send</button><span class="spin">thinking…</span>
+  </form>
+  {% endif %}
+</div>
+<div class="col">
+  <h2>Your tools through the MCP gateway ({{ tools|length }})</h2>
+  <div class="panel tools">{% for t in tools %}<span>{{ t }}</span>{% else %}<span class="mut">sign in to see them</span>{% endfor %}</div>
+  <h2>How a turn travels</h2>
+  <div class="panel mut">you → <b>ops-chat</b> → <b>llm.jainosoft.com</b> (Keycloak JWT · guard: Presidio mask + NeMo self-check · token budget) → <b>semantic router</b> (domain + keywords → Gemini Flash-Lite / Flash / 3.8 Flash) → <b>Vertex AI egress</b> → answer; tool calls → <b>mcp.jainosoft.com</b> under your identity (role filter, approvals, ledger).</div>
+  <form method="post" action="/reset"><button class="btn" style="margin-top:8px">New conversation</button></form>
+</div>
+</main></body></html>

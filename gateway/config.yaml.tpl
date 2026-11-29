@@ -1,0 +1,106 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+# agentgateway as the LLM door (port 4000) and the Vertex AI egress (port 4100).
+#   front : OpenAI-compatible /v1 for people and apps. Keycloak JWT, guard webhook (Presidio + NeMo) on request and
+#           response, token budget per user, cost + tokens in the access log. model "auto" hands the request to the
+#           semantic router; the Gemini tiers can also be pinned by name.
+#   egress: no auth, cluster-internal. The semantic router, the guard's judge model and the front's pinned models all
+#           reach Vertex AI through it, so every Gemini call in the platform is metered in one place.
+config:
+  logging:
+    format: json
+
+frontendPolicies:
+  tracing:
+    host: otel.mcp.svc.cluster.local:4317
+    protocol: grpc
+    randomSampling: true
+    resources:
+      service.name: '"llm-gateway"'
+  accessLog:
+    add:
+      cost_usd: 'string(llm.cost)'
+      input_tokens: 'string(llm.inputTokens)'
+      total_tokens: 'string(llm.totalTokens)'
+
+gateways:
+  front:
+    port: 4000
+  egress:
+    port: 4100
+
+llm:
+  gateways: [front]
+  policies:
+    jwtAuth:
+      mode: strict
+      issuer: https://auth.${DOMAIN}/realms/mcp
+      audiences: [agentgateway]
+      jwks:
+        url: http://keycloak.mcp.svc.cluster.local:8080/realms/mcp/protocol/openid-connect/certs
+    cors:
+      allowOrigins: ["*"]
+      allowHeaders: [authorization, content-type]
+    guardrails:
+      request:
+      - webhook:
+          target:
+            host: guard.llm.svc.cluster.local:8000
+            policies:
+              http:
+                requestTimeout: 20s
+          failureMode: failClosed
+      response:
+      - webhook:
+          target:
+            host: guard.llm.svc.cluster.local:8000
+            policies:
+              http:
+                requestTimeout: 20s
+          failureMode: failOpen
+    # token budget: 200k tokens per user per hour (requests + responses count)
+    localRateLimit:
+    - type: tokens
+      maxTokens: 200000
+      tokensPerFill: 200000
+      fillInterval: 1h
+      key: jwt.sub
+  models:
+  # the semantic router decides the tier; it comes back through the egress below
+  - name: auto
+    provider: openAI
+    params:
+      baseUrl: http://vsr.llm.svc.cluster.local:8801/v1
+  # pinned tiers, for comparison drills and for callers that know what they want
+  - name: gemini-3.5-flash-lite
+    provider: vertex
+    params:
+      model: google/gemini-3.5-flash-lite
+      vertexProject: ${PROJECT_ID}
+      vertexRegion: global
+  - name: gemini-3.5-flash
+    provider: vertex
+    params:
+      model: google/gemini-3.5-flash
+      vertexProject: ${PROJECT_ID}
+      vertexRegion: global
+  - name: gemini-3.8-flash
+    provider: vertex
+    params:
+      model: google/gemini-3.8-flash
+      vertexProject: ${PROJECT_ID}
+      vertexRegion: global
+
+routes:
+# egress: whatever model name arrives goes to Vertex AI as-is (the router and the guard send Gemini ids)
+- name: vertex-egress
+  gateways: [egress]
+  matches:
+  - path:
+      pathPrefix: /v1
+  backends:
+  - ai:
+      name: vertex
+      provider:
+        vertex:
+          projectId: ${PROJECT_ID}
+          region: global
