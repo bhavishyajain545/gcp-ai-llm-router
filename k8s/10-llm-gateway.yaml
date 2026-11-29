@@ -18,6 +18,7 @@ spec:
   - {name: front, port: 4000, targetPort: 4000}
   - {name: egress, port: 4100, targetPort: 4100}
   - {name: metrics, port: 15020, targetPort: 15020}
+  - {name: ui, port: 15010, targetPort: 15010}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -40,7 +41,7 @@ spec:
         args: ["-f", "/etc/agentgateway/config.yaml"]
         env:
         - {name: RUST_LOG, value: info}
-        ports: [{containerPort: 4000}, {containerPort: 4100}, {containerPort: 15020}]
+        ports: [{containerPort: 4000}, {containerPort: 4100}, {containerPort: 15020}, {containerPort: 15010}]
         resources: {requests: {cpu: 250m, memory: 256Mi}, limits: {cpu: "1", memory: 512Mi}}
         readinessProbe: {tcpSocket: {port: 4100}, periodSeconds: 5}
         volumeMounts:

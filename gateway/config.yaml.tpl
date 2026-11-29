@@ -27,6 +27,11 @@ gateways:
     port: 4000
   egress:
     port: 4100
+  ui:
+    port: 15010   # agentgateway's own UI (config, playground); never exposed through the tunnel
+
+ui:
+  gateways: [ui]
 
 llm:
   gateways: [front]

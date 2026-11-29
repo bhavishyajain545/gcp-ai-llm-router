@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>LLM egress router with guardrails</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="One door for every model call: agentgateway (Keycloak JWT, guard webhook, token budget, Vertex AI egress) + vLLM Semantic Router across Gemini tiers + Presidio/NeMo guard + an ops-chat app that uses the MCP gateway's tools.">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 22px 80px}
+h1{font-size:34px;line-height:1.15;margin:0 0 8px}h1 small{display:block;font-size:17px;color:var(--mut);font-weight:400;margin-top:6px}
+h2{font-size:20px;margin:40px 0 12px;color:#fff}p{margin:8px 0}a{color:var(--acc)}
+code{font:14px ui-monospace,Consolas,monospace;background:#0b1326;padding:1px 6px;border-radius:5px;color:#c9d6ff}
+pre{background:#0b1326;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font:13.5px ui-monospace,Consolas,monospace;color:#c9d6ff}
+.row{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut)}.pill b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card .n{font-size:28px;font-weight:700;color:#fff;letter-spacing:-.5px}.card .l{color:var(--mut);font-size:13px;margin-top:4px}
+iframe{width:100%;aspect-ratio:1500/760;border:1px solid var(--line);border-radius:12px;background:#070b16}
+video{width:100%;border-radius:12px;border:1px solid var(--line);background:#000}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}
+.foot{margin-top:50px;color:var(--mut);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+</style></head>
+<body><div class="wrap">
+<h1>LLM egress router with guardrails<small>one door for every model call · intent routing across Gemini tiers · Presidio + NeMo on both sides · the app that uses it together with the MCP gateway</small></h1>
+<div class="row"><span class="pill"><b>agentgateway</b> front + egress</span><span class="pill"><b>vLLM Semantic Router</b> v0.4</span><span class="pill"><b>Vertex AI</b> Gemini 3.5 Flash-Lite / 3.5 Flash / 3.8 Flash</span><span class="pill"><b>Presidio</b></span><span class="pill"><b>NeMo Guardrails</b></span><span class="pill"><b>Keycloak</b></span><span class="pill"><b>BigQuery</b> cost ledger</span><span class="pill"><b>MCP tools</b> from project 1</span></div>
+<p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-llm-router">github.com/bhavishyajain545/gcp-ai-llm-router</a> · rebuild: <a href="https://github.com/bhavishyajain545/gcp-ai-llm-router/blob/main/REBUILD.md">REBUILD.md</a> · project 1: <a href="https://bhavishyajain545.github.io/gcp-ai-mcp-gateway/">MCP gateway with identity</a></p>
+
+<h2>Demo (narrated)</h2>
+<video controls preload="metadata" poster="poster.webp" src="https://github.com/bhavishyajain545/gcp-ai-llm-router/raw/main/demo/demo.mp4"></video>
+
+<h2>Measured on the recorded run</h2>
+<div class="grid">
+<div class="card"><div class="n">KPI_ROUTING</div><div class="l">of 12 prompts (simple / general / coding / reasoning) sent to the intended tier by the semantic router</div></div>
+<div class="card"><div class="n">KPI_COST</div><div class="l">list-price cost of the 12 prompts via <code>auto</code> vs all pinned to 3.8 Flash</div></div>
+<div class="card"><div class="n">KPI_GUARD</div><div class="l">personal values masked before the model in the recorded calls; the jailbreak was refused with 400</div></div>
+<div class="card"><div class="n">KPI_OVERHEAD</div><div class="l">what the door adds to a call (JWT + guard judge + routing decision), median</div></div>
+<div class="card"><div class="n">KPI_APP</div><div class="l">tool calls ops-chat made through the MCP gateway under the user's identity in the recorded conversation</div></div>
+<div class="card"><div class="n">KPI_BUDGET</div><div class="l">calls until a user's 50k-token hourly budget answered 429</div></div>
+</div>
+
+<h2>How it works</h2>
+<iframe src="architecture.html" title="architecture" loading="lazy"></iframe>
+<table>
+<tr><th>step</th><th>what happens</th><th>where</th></tr>
+<tr><td>identity</td><td>Keycloak JWT (audience <code>agentgateway</code>, the same token the MCP gateway accepts); anonymous → 401</td><td><code>llm.policies.jwtAuth</code></td></tr>
+<tr><td>guard · request</td><td>Presidio masks PERSON, e-mail, phone, PAN, Aadhaar, cards and counts them; NeMo's self-check-input rail (Gemini Flash-Lite as judge, called through the egress) blocks jailbreaks, credential theft, harm → 400 with a <code>guardrail</code> error</td><td><code>guard/app.py</code> <code>/request</code></td></tr>
+<tr><td>budget</td><td>a token bucket per <code>jwt.sub</code>: 50k tokens an hour, prompt and completion → 429 beyond</td><td><code>localRateLimit type: tokens</code></td></tr>
+<tr><td>routing</td><td>vLLM Semantic Router: domain classifier (MMLU categories) + keyword signals → decisions by priority → <code>x-vsr-selected-decision</code>/<code>-model</code>; cloud tiers only, every tier an alias for the egress</td><td><code>vsr/config.yaml.tpl</code></td></tr>
+<tr><td>egress</td><td>agentgateway routing-form <code>ai</code> backend with no model set: the chosen Gemini id passes through to Vertex AI under Workload Identity; tokens and cost in the access log → BigQuery</td><td><code>routes[].backends[].ai.provider.vertex</code></td></tr>
+<tr><td>guard · response</td><td>Presidio masks what the model produced; NeMo's self-check-output rail can withhold it</td><td><code>guard/app.py</code> <code>/response</code></td></tr>
+<tr><td>the app</td><td>ops-chat: OIDC sign-in, <code>auto</code> through the door, the user's MCP tools as functions, executed through the MCP gateway (role filter, approvals, ledger of project 1 unchanged)</td><td><code>chat/app.py</code></td></tr>
+</table>
+
+<h2>Use it</h2>
+<pre>TOKEN=$(python drills/llmctl.py token --as bob)
+curl https://llm.jainosoft.com/v1/chat/completions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"model":"auto","messages":[{"role":"user","content":"Prove binary search is O(log n)"}]}'      # → gemini-3.8-flash
+python drills/llmctl.py route --as bob        # 12 prompts → tiers, tokens, cost
+python drills/llmctl.py guard --as bob        # PII masked · jailbreak 400 · normal passes</pre>
+
+<h2>What I learned</h2>
+<ul>
+<li><b>Route aliases, not credentials.</b> The semantic router's "backends" are all the same egress listener; it decides, the gateway pays. No Gemini key exists anywhere in the platform, only a Workload Identity on one pod.</li>
+<li><b>Two gateway modes in one file.</b> Picking a backend by the request's <code>model</code> needs agentgateway's simplified <code>llm</code> mode; passing an arbitrary model id through to Vertex needs the routing-form <code>ai</code> backend without a model. Both run in one process on two ports.</li>
+<li><b>The guard can mask only plain messages.</b> agentgateway accepts masked messages with <code>role</code> and <code>content</code> only, so tool-calling turns are passed or rejected, never rewritten; the app previews the guard's verdict with <code>/check</code> instead.</li>
+<li><b>Version drift is a project risk.</b> vLLM Semantic Router's docs describe a schema the released image does not speak; a working v0.4 config from an earlier deployment was worth more than the documentation.</li>
+<li><b>The judge costs money too.</b> NeMo's self-check rails are LLM calls; sending them through the same egress keeps them in the same cost ledger and lets a budget cover them.</li>
+</ul>
+<div class="foot">Part of the GCP AI-platform series by Bhavishya Jain · <a href="https://portfolio.futurnex.io">portfolio.futurnex.io</a> · cloud models only, no GPU anywhere.</div>
+</div></body></html>
