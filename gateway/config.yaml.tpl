@@ -57,11 +57,11 @@ llm:
               http:
                 requestTimeout: 20s
           failureMode: failOpen
-    # token budget: 200k tokens per user per hour (requests + responses count)
+    # token budget: 50k tokens per user per hour (prompt + completion); 429 beyond that
     localRateLimit:
     - type: tokens
-      maxTokens: 200000
-      tokensPerFill: 200000
+      maxTokens: 50000
+      tokensPerFill: 50000
       fillInterval: 1h
       key: jwt.sub
   models:

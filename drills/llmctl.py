@@ -100,7 +100,7 @@ def main() -> None:
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--as", dest="who", default="bob")
     ap.add_argument("--model", default="auto")
-    ap.add_argument("--n", type=int, default=40)
+    ap.add_argument("--n", type=int, default=60)
     a = ap.parse_intermixed_args()
     tok = token(a.who)
     if a.cmd == "token":
@@ -136,7 +136,7 @@ def main() -> None:
     elif a.cmd == "budget":
         n = 0
         while n < a.n:
-            o = chat(tok, "Write 300 words about why token budgets matter for shared LLM gateways.", "gemini-3.5-flash-lite", 400)
+            o = chat(tok, "Write about 1500 words about why token budgets matter for shared LLM gateways, with examples.", "gemini-3.5-flash-lite", 2500)
             n += 1
             print(f"{n:>3}: {o['status']} {o.get('usage',{}).get('total_tokens','')} tokens")
             if o["status"] == 429:

@@ -1,0 +1,42 @@
+# Rebuild from scratch
+
+Prerequisite: project 1 ([gcp-ai-mcp-gateway](https://github.com/bhavishyajain545/gcp-ai-mcp-gateway)) is up: the
+`ai-platform` Autopilot cluster, Keycloak realm `mcp`, the Cloudflare tunnel, Secret Manager `platform-secrets`.
+Time: ~15 minutes (the guard image build is the slow part: spaCy's large English model + NeMo Guardrails).
+
+```bash
+git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm-router
+# 1. a confidential Keycloak client for the app (secret stored into platform-secrets as OPS_CHAT_CLIENT_SECRET)
+#    kcadm: create clients -r mcp -s clientId=ops-chat -s secret=… -s 'redirectUris=["https://chat.<domain>/auth/callback"]' -s fullScopeAllowed=true
+# 2. everything
+./deploy.sh            # terraform -> gateway + router -> images -> guard + chat -> smoke
+# 3. add llm.<domain> and chat.<domain> to project 1's k8s/70-cloudflared.yaml and run its ./deploy.sh tunnel
+# 4. GitHub secret CI_CLIENT_SECRET (same value as project 1)
+```
+
+## Gotchas
+
+- **Two agentgateway modes in one file.** The front is the simplified `llm:` block (it is the only way to pick a
+  backend by the request's `model`); the egress is a routing-form `routes[]` entry with an `ai` backend and *no*
+  model set, so whatever model name arrives is passed through to Vertex. `llm.gateways: [front]` and
+  `routes[].gateways: [egress]` keep the two listeners apart. Validate offline with
+  `docker run --rm -v $PWD/cfg.yaml:/c.yaml cr.agentgateway.dev/agentgateway:v1.7.0 --validate-only -f /c.yaml`.
+- **`params.baseUrl`, not `host`.** The openAI provider's custom endpoint field is `baseUrl` (also `hostOverride`,
+  `pathOverride`); the validator lists the accepted keys when you get one wrong.
+- **Vertex model ids on this project.** `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3.8-flash` answer on the
+  `global` location; `gemini-3.8-pro`, `gemini-3.5-pro`, `gemini-2.5-pro` are not available to this project.
+- **vLLM Semantic Router version drift.** The current docs describe a v0.5 schema with a 7 GB built-in model; the
+  shipped release is v0.4.0 (`ghcr.io/vllm-project/semantic-router/extproc:v0.4.0`, config `version: v0.3`,
+  `providers`/`routing`/`global` blocks). The config here follows the v0.4.0 schema; `providers.models[].backend_refs`
+  take `host:port`, so cloud models are reached through the gateway's egress listener.
+- **The router downloads its classifier on first start** (`Vela-1.0-Encoder-307M-Domain`, ~2.4 GB) into
+  `/app/models` (HF cache): give it a PVC, 5 GiB of memory and a 30-minute startup probe. Autopilot sets
+  limits = requests, so request what it needs.
+- **`kubectl port-forward` to the gateway hangs**; test from inside the cluster (`kubectl run curl …`). Vertex egress
+  answered in-cluster on the first try (Workload Identity → `sa-llm-gateway`, `roles/aiplatform.user`).
+- **Guard webhook contract** (agentgateway 1.7): `POST /request {"body":{"messages":[…]}}`, `POST /response
+  {"body":{"choices":[…]}}`; reply `{"action":{}}` (pass), `{"action":{"body":{"messages":[…]}}}` (mask; messages may
+  carry only `role` and `content`, so tool-calling turns cannot be masked, only passed or rejected) or
+  `{"action":{"status_code":400,"body":"<string>","reason":"…"}}` (reject). `reason` goes to the access log only.
+- **NeMo's judge through the egress.** `engine: openai` + `parameters.base_url: http://llm-gateway…:4100/v1` with a
+  dummy `OPENAI_API_KEY`: the guard's own LLM calls are metered like everyone else's, and no Gemini key exists anywhere.
