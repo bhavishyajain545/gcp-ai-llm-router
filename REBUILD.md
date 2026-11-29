@@ -45,7 +45,14 @@ git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm
   the platform's OpenTelemetry collector; a `logs` pipeline with the `otlphttp` exporter (`encoding: json`) posts it
   to the ledger service's `/v1/logs`, which parses `attributes[]` (keys like `gen_ai.response.model`,
   `gen_ai.usage.input_tokens`, `agw.ai.usage.cost.total`, `jwt.sub`, `listener`) into Postgres `llm_access`. Tables
-  are created once in the platform Postgres (`mcp` db); see the SQL in the deploy notes.
+  are created once in the platform Postgres (`mcp` db); see the SQL in the deploy notes. The `otlphttp` exporter
+  gzips by default: the collector sets `compression: none` and the ledger also gunzips, so either side alone works.
+- **Gemini 3 tool-call ids are long.** Vertex's OpenAI-compatible API embeds the thought signature in the tool-call
+  id (`call_<n>__thought__<base64>`, 460-580 characters), and the id must round-trip unchanged. The semantic router's
+  response codec rejects ids over ~512 (`neutral_response_decode_failed … tool_call_limit`, the client sees 502 "The
+  selected model returned an invalid response"). ops-chat lets the router decide the first round only and pins the
+  rest of a tool loop to the tier that answered; if the first answer itself trips the limit it retries once on
+  `gemini-3.5-flash` and records `decision: fallback`. Pinned tiers never go through the router, so they are unaffected.
 - **ops-chat** keeps conversations, messages (with per-turn meta) and registered MCP servers in Postgres
   (`chat_conversations`, `chat_messages`, `chat_servers`); the built-in server is the platform MCP gateway under the
   user's own token, extra servers carry their own bearer token. The UI is a React app in `chat/web/` (Vite +

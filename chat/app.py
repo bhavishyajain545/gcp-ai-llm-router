@@ -383,16 +383,27 @@ async def run_turn(u: dict[str, Any], cid: str, message: str, model: str, use_to
         hist = conn.execute("SELECT role, content FROM chat_messages WHERE conversation_id=%s AND role IN ('user','assistant') ORDER BY id DESC LIMIT 12", (cid,)).fetchall()
     msgs = [{"role": "system", "content": SYSTEM}] + [{"role": h["role"], "content": h["content"] or ""} for h in reversed(hist)] + [{"role": "user", "content": message}]
     answer = ""
+    # Gemini 3 carries its thought signature inside the tool-call id (460-580 chars); the semantic router's codec rejects
+    # ids over ~512. So the router decides the first round, and a tool loop stays pinned to the tier that answered it
+    # (also the right behaviour: one model sees its own tool calls). If the router's first answer is rejected for that
+    # reason, retry once on the default tier and say so in the meta.
+    use_model = model
     try:
         for round_no in range(MAX_TOOL_ROUNDS):
-            body: dict[str, Any] = {"model": model, "messages": msgs, "temperature": 0.2}
+            body: dict[str, Any] = {"model": use_model, "messages": msgs, "temperature": 0.2}
             if tools:
                 body["tools"] = tools
                 body["tool_choice"] = "auto"
-            yield sse({"type": "status", "text": "asking the model" if round_no == 0 else "model is reading the tool results"})
+            yield sse({"type": "status", "text": "asking the model" if round_no == 0 else f"{use_model} is reading the tool results"})
             t1 = time.perf_counter()
             async with httpx.AsyncClient(timeout=150) as c:
                 r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
+                if r.status_code == 502 and use_model == "auto" and tools and "invalid response" in r.text:
+                    use_model = "gemini-3.5-flash"
+                    meta["decision"] = "fallback: router codec limit on tool-call id"
+                    yield sse({"type": "status", "text": "router rejected a long tool-call id; retrying on gemini-3.5-flash"})
+                    body["model"] = use_model
+                    r = await c.post(f"{LLM_URL}/chat/completions", json=body, headers=headers)
             meta["ms"]["llm"] = meta["ms"].get("llm", 0) + round((time.perf_counter() - t1) * 1000)
             if r.status_code != 200:
                 try:
@@ -404,7 +415,10 @@ async def run_turn(u: dict[str, Any], cid: str, message: str, model: str, use_to
                 break
             data = r.json()
             meta["answered_by"] = data.get("model") or ""
-            meta["decision"] = r.headers.get("x-vsr-selected-decision") or ""
+            if r.headers.get("x-vsr-selected-decision"):
+                meta["decision"] = r.headers["x-vsr-selected-decision"]
+            if use_model == "auto" and meta["answered_by"].startswith("gemini"):
+                use_model = meta["answered_by"].split("/")[-1]  # pin the rest of a tool loop to the routed tier
             usage = data.get("usage") or {}
             for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
                 meta["usage"][k] = meta["usage"].get(k, 0) + usage.get(k, 0)

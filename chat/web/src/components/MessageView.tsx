@@ -21,7 +21,7 @@ export function MessageView({ m, me, selected, onSelect }: { m: Message; me: str
       <div className="min-w-0 flex-1">
         <Steps steps={m.steps} />
         {m.live && !m.content && !m.steps.length && <div className="shimmer h-4 w-48 rounded" />}
-        {meta?.error ? (
+        {meta?.error && !m.steps.some((s) => s.kind === "error") ? (
           <div className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-bad">{meta.error}</div>
         ) : m.content ? (
           <Markdown text={m.content} />
