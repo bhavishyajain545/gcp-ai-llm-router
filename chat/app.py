@@ -41,8 +41,10 @@ DSN = os.environ["MCP_DSN"]
 MAX_TOOL_ROUNDS = 6
 PRICES = {"gemini-3.5-flash-lite": (0.10, 0.40), "gemini-3.5-flash": (0.30, 2.50), "gemini-3.8-flash": (0.50, 3.00)}
 SYSTEM = ("You are the operations assistant of a small platform team. Tools reach the operations database, the Kubernetes "
-          "cluster, the Google Cloud project and GitHub through an MCP gateway under the user's own identity. Use tools when the "
-          "question is about live state; answer directly otherwise. If a tool answers APPROVAL REQUIRED, tell the user the request "
+          "cluster, the Google Cloud project and GitHub through an MCP gateway under the user's own identity. Use tools only when the "
+          "question is about live platform state (pods, deployments, database rows, project resources, commits); writing tasks such "
+          "as drafting an e-mail or a reply are answered directly, without tools. Placeholders like <PERSON> or <EMAIL_ADDRESS> are "
+          "masked personal data: keep them as they are and never look them up. If a tool answers APPROVAL REQUIRED, tell the user the request "
           "id and that an admin must approve it in the console; do not retry. Answer in Markdown, concise, with code blocks for "
           "commands and identifiers.")
 
@@ -462,7 +464,17 @@ async def run_turn(u: dict[str, Any], cid: str, message: str, model: str, use_to
                 meta["tools"].append({"name": name, "args": args, "result": result[:2000], "ms": ms})
                 yield sse({"type": "tool_result", "name": name, "ms": ms, "result": result[:1200]})
                 msgs.append({"role": "tool", "tool_call_id": call.get("id"), "content": result[:8000]})
-        else:
+        else:  # too many tool rounds: one last call without tools, so the user still gets an answer from what was found
+            yield sse({"type": "status", "text": "enough tool calls; writing the answer"})
+            async with httpx.AsyncClient(timeout=150) as c:
+                r = await c.post(f"{LLM_URL}/chat/completions", json={"model": use_model, "messages": msgs, "temperature": 0.2}, headers=headers)
+            if r.status_code == 200:
+                data = r.json()
+                usage = data.get("usage") or {}
+                for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                    meta["usage"][k] = meta["usage"].get(k, 0) + usage.get(k, 0)
+                meta["cost"] += cost_of(data.get("model") or "", usage)
+                answer = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
             answer = answer or "(stopped after too many tool rounds)"
     finally:
         for _, m in clients:

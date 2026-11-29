@@ -261,11 +261,15 @@ async def main() -> None:
             await ready(ui_llm, "Models", reload=True, timeout=20000)
             await demo.capture(ui_llm)
             await asyncio.sleep(alen["door"] * 0.22)
-            try:
-                await ui_llm.goto("http://127.0.0.1:15012/ui/llm/guardrails", wait_until="load", timeout=15000)
-                await ui_llm.evaluate("() => document.documentElement.classList.add('dark')")
+            try:  # in-app navigation (no reload, so no white frame); a full goto only as the fallback
+                await ui_llm.get_by_role("link", name="Guardrails").first.click(timeout=5000)
+                await ui_llm.wait_for_url("**/guardrails", timeout=8000)
             except Exception:
-                pass
+                try:
+                    await ui_llm.goto("http://127.0.0.1:15012/ui/llm/guardrails", wait_until="load", timeout=15000)
+                    await ui_llm.evaluate("() => document.documentElement.classList.add('dark')")
+                except Exception:
+                    pass
             await asyncio.sleep(alen["door"] * 0.22)
             await demo.capture(page)
     await demo.scene("The door", NARRATION["door"], s2, hold=1.0)

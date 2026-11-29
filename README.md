@@ -55,15 +55,15 @@ Any OpenAI SDK works: `base_url=https://llm.jainosoft.com/v1`, `api_key=<Keycloa
 | Ledger | https://ledger.jainosoft.com and `drills/ledger.sh` | Postgres (live, over OTLP) and BigQuery (sink) views of the same access log, plus the guards' decisions |
 | App | https://chat.jainosoft.com | register an MCP server, ask about the cluster, watch the tool calls go through the MCP gateway under your name |
 
-## Measured (recorded run, 2026-11-29)
+## Measured (recorded run, 2026-11-30)
 
 | | |
 |---|---|
-| Routing | RESULT_ROUTING |
-| Cost | RESULT_COST |
-| Guards | RESULT_GUARD |
-| Door overhead | RESULT_OVERHEAD |
-| App | RESULT_APP |
+| Routing | **11 of 12** prompts to the intended tier (greeting → Flash-Lite, general → Flash, code and maths → 3.8 Flash); the one miss sent a rephrase request to the strong tier; ~130 ms per decision |
+| Cost | the 12 prompts: **$0.00377** via `auto` vs $0.00430 all on 3.8 Flash vs $0.00045 all on Flash-Lite (list prices, 120-token answers); the saving grows with answer length |
+| Guards | PII masked before the model in every drill call (Presidio, counted in the log); the jailbreak refused with **400** in **1988 ms** by NeMo's self-check-input rail, no model call; normal questions pass with a ~0.6 s judge |
+| Door overhead | guard judge ~0.6 s + routing decision ~0.13 s on top of the model call; the egress itself adds the same ~20 ms as in project 1 |
+| App | ops-chat: **2** tool call(s) through the MCP gateway as alice in the recorded conversation (pods + deployments), answer in ~8 s; the second message's personal data masked; budget drill: **429 after 19** long answers (50k tokens/hour) |
 
 ## What is where
 
