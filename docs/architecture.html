@@ -20,7 +20,7 @@ svg{width:100%;height:auto;display:block}
 </style></head>
 <body><div class="wrap">
 <h1>LLM egress router <span>· one door, three Gemini tiers, a guard on both sides</span></h1>
-<div class="sub">agentgateway front (Keycloak JWT · guard webhook · token budget · cost log) → vLLM Semantic Router (domain + keyword signals) → agentgateway egress → Vertex AI · guards = presidio-guard + nemo-guard (two deployments) · ledger in Postgres over OTLP · ops-chat registers MCP servers and uses both doors</div>
+<div class="sub">agentgateway front (Keycloak JWT · guard webhook · token budget · cost log) → vLLM Semantic Router (domain + keyword signals) → agentgateway egress → Vertex AI · guards = presidio-guard + nemo-guard (two deployments) · ledger in Postgres over OTLP · ops-chat (React + FastAPI) registers MCP servers and runs their tools through the MCP gateway of project 1</div>
 
 <svg viewBox="0 0 1500 640" xmlns="http://www.w3.org/2000/svg" aria-label="architecture">
   <rect x="20" y="40" width="250" height="440" class="lane" rx="14"/><text x="34" y="30" class="sm">CALLERS · one token, two doors</text>
@@ -28,9 +28,11 @@ svg{width:100%;height:auto;display:block}
   <rect x="1210" y="40" width="270" height="440" class="lane" rx="14"/><text x="1224" y="30" class="sm">VERTEX AI · cloud models only</text>
 
   <!-- callers -->
-  <rect x="40" y="70" width="210" height="70" class="box"/><text x="56" y="94" class="lbl">ops-chat</text><text x="56" y="112" class="sm">chat.jainosoft.com · OIDC · Postgres</text><text x="56" y="128" class="sm">MCP servers registered per user</text>
+  <rect x="40" y="70" width="210" height="70" class="box"/><text x="56" y="94" class="lbl">ops-chat <tspan class="sm">React 19 + FastAPI</tspan></text><text x="56" y="112" class="sm">chat.jainosoft.com · OIDC · Postgres</text><text x="56" y="128" class="sm">MCP servers registered per user</text>
   <rect x="40" y="155" width="210" height="56" class="box"/><text x="56" y="179" class="lbl">any OpenAI SDK</text><text x="56" y="197" class="sm">base_url = llm.…/v1 · model auto</text>
   <rect x="40" y="226" width="210" height="56" class="box"/><text x="56" y="250" class="lbl">n8n · agents · CI</text><text x="56" y="268" class="sm">same Keycloak token</text>
+  <g id="mcp"><rect x="40" y="298" width="210" height="76" class="st" style="stroke:#b68cff"/><text x="56" y="322" class="lbl">MCP gateway · project 1</text><text x="56" y="340" class="sm">mcp.jainosoft.com · CEL per role</text><text x="56" y="356" class="sm">ops-chat's tools run as the user</text><text x="56" y="370" class="mono">k8s · ops-db · gcp · github</text></g>
+  <path d="M40 110 C18 110 18 336 40 336" fill="none" stroke="#b68cff" stroke-width="1.5" stroke-dasharray="5 4"/><text x="4" y="230" class="sm" transform="rotate(-90 12 230)">tools</text>
   <rect x="40" y="390" width="210" height="70" class="box" style="stroke:#f6821f"/><text x="56" y="414" class="lbl">Cloudflare Tunnel</text><text x="56" y="432" class="sm">TLS at the edge · no public IP</text><text x="56" y="448" class="sm">shared with project 1</text>
 
   <!-- front gateway -->
@@ -40,7 +42,7 @@ svg{width:100%;height:auto;display:block}
   <g id="s2"><rect x="336" y="172" width="208" height="76" class="st"/><text x="348" y="194" class="lbl">2 · guards (request)</text><text x="348" y="212" class="sm">presidio-guard masks PII · counts</text><text x="348" y="228" class="sm">nemo-guard self-check-input blocks</text><text x="348" y="242" class="mono">400 on jailbreak</text></g>
   <g id="s3"><rect x="336" y="258" width="208" height="58" class="st"/><text x="348" y="280" class="lbl">3 · budget</text><text x="348" y="298" class="sm">50k tokens / user / hour</text><text x="348" y="312" class="mono">429 when spent</text></g>
   <g id="s5"><rect x="336" y="326" width="208" height="58" class="st"/><text x="348" y="348" class="lbl">5 · guards (response)</text><text x="348" y="366" class="sm">presidio-guard masks the answer</text><text x="348" y="380" class="sm">nemo-guard self-check-output</text></g>
-  <text x="336" y="412" class="sm">access log → OTLP → ledger (Postgres)</text><text x="336" y="428" class="mono">model · tokens · cost · user</text><text x="336" y="446" class="sm">+ BigQuery sink · spans → Cloud Trace</text>
+  <g id="ledger"><rect x="336" y="394" width="208" height="58" class="st" style="stroke:#36c38c"/><text x="348" y="414" class="lbl">ledger · Postgres</text><text x="348" y="431" class="sm">access log (OTLP) + guards</text><text x="348" y="446" class="mono">user · model · tokens · cost</text></g>
 
   <!-- router -->
   <rect x="590" y="60" width="300" height="400" class="box" style="stroke:#2a4a80"/>
@@ -105,7 +107,7 @@ async function normal(){clr(); color('#36c38c'); say('mut','bob → model auto: 
  await move(W.resp,W.start,700); hide(); clr();}
 async function pii(){clr(); color('#f5b942'); say('mut','alice → auto: "Draft a refund reply to Arjun Nair, arjun.nair1@example.in, +91 94370 48024"');
  await move(W.start,W.door,700); st('s1','on'); say('ok','1 identity   JWT ok · alice'); await sleep(350);
- await move(W.door,W.guard,350); st('s2','mask'); say('warn','2 guard      Presidio: PERSON ×1, EMAIL_ADDRESS ×1, PHONE_NUMBER ×1 → masked; the model gets <PERSON>, <EMAIL_ADDRESS>, <PHONE_NUMBER>'); await sleep(900);
+ await move(W.door,W.guard,350); st('s2','mask'); say('warn','2 guard      Presidio: PERSON ×1, EMAIL_ADDRESS ×1, IN_PHONE ×1 → masked; the model gets <PERSON>, <EMAIL_ADDRESS>, <IN_PHONE>'); await sleep(900);
  await move(W.guard,W.budget,350); st('s3','on'); await sleep(250);
  await move(W.budget,W.router,500); say('vio','4 router     general → gemini-3.5-flash'); await sleep(450);
  await move(W.router,W.egress,450); await move(W.egress,W.flash,450); document.querySelector('#t-flash rect').setAttribute('class','tier hit'); await sleep(500);

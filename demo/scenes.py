@@ -112,7 +112,9 @@ NARRATION = {
         "runs the guard on the request, enforces a token budget per user, and logs model, tokens and cost. The semantic router classifies the prompt and picks a Gemini tier: Flash-Lite for small talk, "
         "Flash by default, 3.8 Flash for code, maths and reasoning. Cloud models only, no GPU anywhere. Every tier is an alias for the gateway's own Vertex AI egress, so the router never holds a credential, "
         "and one listener meters every Gemini call on the platform. On the way back the guards mask personal data the model produced. The guards are two deployments, Presidio and NeMo Guardrails, chained "
-        "by the gateway; the judge model goes through the same egress; and the whole access log lands in Postgres as a ledger."
+        "by the gateway; the judge model goes through the same egress; and the whole access log lands in Postgres as a ledger. On top sits ops-chat, a React app: "
+        "one Keycloak sign-in, MCP servers registered per user, and the tools run through the MCP gateway from project one under the user's own role. "
+        "Next: the door, routing, both guards, the chat, the budget, and the ledger."
     ),
     "door": (
         "The door first. Without a token, four-oh-one. With bob's token and model auto, a coding question comes back from Gemini 3.8 Flash, and the response headers say why: decision coding, selected model, "
@@ -230,7 +232,8 @@ async def main() -> None:
         await page.goto((ROOT / "docs" / "architecture.html").as_uri(), wait_until="commit")
         await page.wait_for_selector(".wrap", timeout=15000)
         order = ["routing", "cost", "guard", "budget", "app"]
-        pending = {"app": "ops-chat: tool calls measured live in a minute"}
+        prev = json.loads((HERE / "measured.json").read_text(encoding="utf-8")) if (HERE / "measured.json").exists() else {}
+        pending = {"app": prev.get("app") or "ops-chat: tool calls measured live in a minute"}
         shown = [measured.get(k) or pending.get(k, "") for k in order]
         await page.evaluate("(m) => { m.forEach((t,i) => { const el = document.getElementById('m'+(i+1)); if (el) el.textContent = t; }); document.body.style.zoom = '1.27'; }", shown)
         n0 = len(demo._frames)
