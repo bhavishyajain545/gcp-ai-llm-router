@@ -53,6 +53,10 @@ git clone https://github.com/bhavishyajain545/gcp-ai-llm-router && cd gcp-ai-llm
   selected model returned an invalid response"). ops-chat lets the router decide the first round only and pins the
   rest of a tool loop to the tier that answered; if the first answer itself trips the limit it retries once on
   `gemini-3.5-flash` and records `decision: fallback`. Pinned tiers never go through the router, so they are unaffected.
+- **Presidio false positives on ops text.** spaCy's NER read "Keycloak", the namespace "mcp" and the event reason
+  "FailedScheduling" as PERSON (an ops digest came back with `namespace <PERSON>`). presidio-guard drops a PERSON span
+  that contains a word from `GUARD_ALLOW_LIST` (platform vocabulary, case-insensitive) or a CamelCase identifier whose
+  first hump has 3+ letters (so "McDonald" is still a name). Tests cover both directions.
 - **Webhooks see role+content only.** agentgateway hands the guard webhook a simplified message list, so a tool round
   (assistant turn with tool_calls, `tool` result) arrives as plain role+content. A mask action replaces the messages
   with role+content copies, which drops tool_calls / tool_call_id, and Vertex answers 400 `function_response.name:

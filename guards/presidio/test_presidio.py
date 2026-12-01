@@ -26,6 +26,15 @@ def test_only_simple_messages_can_be_masked():
     assert not _simple([{"role": "user", "content": "hi"}, {"role": "assistant", "content": ""}, {"role": "tool", "content": "rows"}])
 
 
+def test_platform_words_are_not_people():
+    text, counts = mask("Transient FailedScheduling warnings in namespace mcp occurred; an intermittent Keycloak lookup error.")
+    assert counts == {}, (counts, text)
+    text, counts = mask("Arjun Nair asked about Keycloak.")
+    assert counts.get("PERSON") == 1 and "Keycloak" in text and "Arjun" not in text
+    _, counts = mask("Please call Ronald McDonald about the delivery.")
+    assert counts.get("PERSON") == 1
+
+
 def test_analyze_ignores_low_scores_and_empty():
     assert analyze("") == []
     assert analyze("   ") == []

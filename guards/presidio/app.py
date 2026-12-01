@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from collections import Counter
 from typing import Any
@@ -34,10 +35,28 @@ anonymizer = AnonymizerEngine()
 stats: Counter = Counter()
 
 
+# Platform vocabulary the NER model mistakes for names in ops text (measured: "Keycloak", namespace "mcp" and the
+# Kubernetes event reason "FailedScheduling" came back as <PERSON> in an ops digest). Exact words, case-insensitive.
+ALLOW = [w.strip() for w in os.environ.get("GUARD_ALLOW_LIST", "mcp,llm,n8n,keycloak,agentgateway,cloudflared,headlamp,presidio,"
+         "nemo,postgres,redis,gemini,vertex,kube-system,demo-apps,shop-web,ops-chat,autopilot,grafana,prometheus").split(",") if w.strip()]
+_ALLOW_RE = re.compile(r"^(?:" + "|".join(re.escape(w) for w in ALLOW) + r")$", re.IGNORECASE) if ALLOW else None
+# a CamelCase identifier or event reason (FailedScheduling, BackOff…); first hump >= 3 letters so McDonald stays a name
+_CAMEL = re.compile(r"^[A-Z][a-z]{2,}(?:[A-Z][a-z0-9]+)+$")
+
+
+def _not_a_person(text: str, r) -> bool:
+    """A PERSON span that contains platform vocabulary or a CamelCase identifier is not a person."""
+    if r.entity_type != "PERSON":
+        return False
+    tokens = re.findall(r"[\w-]+", text[r.start:r.end])
+    return any((_ALLOW_RE and _ALLOW_RE.match(t)) or _CAMEL.match(t) for t in tokens)
+
+
 def analyze(text: str) -> list:
     if not text or not text.strip():
         return []
-    return [r for r in analyzer.analyze(text=text, language="en", entities=ENTITIES) if r.score >= SCORE]
+    return [r for r in analyzer.analyze(text=text, language="en", entities=ENTITIES)
+            if r.score >= SCORE and not _not_a_person(text, r)]
 
 
 def mask(text: str) -> tuple[str, dict[str, int]]:
