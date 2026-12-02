@@ -45,14 +45,14 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;pa
 <tr><td>budget</td><td>a token bucket per <code>jwt.sub</code>: 50k tokens an hour, prompt and completion → 429 beyond</td><td><code>localRateLimit type: tokens</code></td></tr>
 <tr><td>routing</td><td>vLLM Semantic Router: domain classifier (MMLU categories) + keyword signals → decisions by priority → <code>x-vsr-selected-decision</code>/<code>-model</code>; cloud tiers only, every tier an alias for the egress</td><td><code>vsr/config.yaml.tpl</code></td></tr>
 <tr><td>egress</td><td>agentgateway routing-form <code>ai</code> backend with no model set: the chosen Gemini id passes through to Vertex AI under Workload Identity; tokens and cost in the access log</td><td><code>routes[].backends[].ai.provider.vertex</code></td></tr>
-<tr><td>ledger</td><td>the access log leaves agentgateway over OTLP → OpenTelemetry collector → <b>ledger</b> service → Postgres <code>llm_access</code>; the guards post <code>guard_events</code>; <a href="https://ledger.jainosoft.com">ledger.jainosoft.com</a> shows users × tiers, tokens, dollars, blocks, budget hits; a log sink keeps the long tail in BigQuery</td><td><code>ledger/app.py</code></td></tr>
+<tr><td>ledger</td><td>the access log leaves agentgateway over OTLP → OpenTelemetry collector → <b>ledger</b> service → Postgres <code>llm_access</code>; the guards post <code>guard_events</code>; ledger.jainosoft.com shows users × tiers, tokens, dollars, blocks, budget hits; a log sink keeps the long tail in BigQuery</td><td><code>ledger/app.py</code></td></tr>
 <tr><td>guards · response</td><td>presidio-guard masks what the model produced; nemo-guard's self-check-output rail can withhold it</td><td><code>/response</code> on both</td></tr>
 <tr><td>the app</td><td>ops-chat: OIDC sign-in; conversations in Postgres; MCP servers registered per user (the platform gateway built in under the user's token, more can be added and toggled); models discovered from the door; a live step stream per turn (SSE) with an inspector for guards, routing, cost, latency and the tool trail; the model gets the tools as functions and they run through the MCP gateway under the user's identity (role filter, approvals, ledger of project 1 unchanged). React 19 + TypeScript + Tailwind 4 front end, FastAPI back end</td><td><code>chat/app.py</code>, <code>chat/web/</code></td></tr>
 </table>
 
 <h2>Use it</h2>
 <pre>TOKEN=$(python drills/llmctl.py token --as bob)
-curl https://llm.jainosoft.com/v1/chat/completions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl https://llm.&lt;your-domain&gt;/v1/chat/completions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"model":"auto","messages":[{"role":"user","content":"Prove binary search is O(log n)"}]}'      # → gemini-3.8-flash
 python drills/llmctl.py route --as bob        # 12 prompts → tiers, tokens, cost
 python drills/llmctl.py guard --as bob        # PII masked · jailbreak 400 · normal passes</pre>

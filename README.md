@@ -1,10 +1,12 @@
 # LLM egress router with guardrails: one door for every model call
 
+> **Live environment: offline.** The cluster behind this project has been cleaned up; the narrated demo and the docs show it running, and [REBUILD.md](REBUILD.md) recreates it on your own domain.
+
 [![architecture](docs/architecture.png)](demo/demo.mp4)
 
 Second project of the AI-platform series (same GKE Autopilot cluster, Keycloak, Postgres and Cloudflare Tunnel as the
 [MCP gateway](https://github.com/bhavishyajain545/gcp-ai-mcp-gateway)). Every application that wants a model calls
-**`https://llm.jainosoft.com/v1`** with its Keycloak token and the model name **`auto`**; behind that door:
+**`https://llm.<your-domain>/v1`** with its Keycloak token and the model name **`auto`**; behind that door:
 
 1. **agentgateway (front, :4000)** verifies the JWT, runs the two guards on the request and on the response, enforces a
    **token budget per user** (50k tokens/hour), and writes model, tokens and cost to its access log.
@@ -36,13 +38,13 @@ Second project of the AI-platform series (same GKE Autopilot cluster, Keycloak, 
 
 ```bash
 TOKEN=$(python drills/llmctl.py token --as bob)
-curl https://llm.jainosoft.com/v1/chat/completions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+curl https://llm.<your-domain>/v1/chat/completions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"model":"auto","messages":[{"role":"user","content":"Write a regex that matches an Indian PAN"}]}'
 python drills/llmctl.py ask --as bob "hi there"                           # -> gemini-3.5-flash-lite
 python drills/llmctl.py ask --as bob "Prove binary search is O(log n)"   # -> gemini-3.8-flash
 ```
 
-Any OpenAI SDK works: `base_url=https://llm.jainosoft.com/v1`, `api_key=<Keycloak access token>`, `model="auto"`.
+Any OpenAI SDK works: `base_url=https://llm.<your-domain>/v1`, `api_key=<Keycloak access token>`, `model="auto"`.
 
 ## Drills
 
@@ -52,8 +54,8 @@ Any OpenAI SDK works: `base_url=https://llm.jainosoft.com/v1`, `api_key=<Keycloa
 | Compare | `drills/llmctl.py compare --as bob` | the same 12 prompts pinned to each tier vs `auto`: total cost and median latency |
 | Guards | `drills/llmctl.py guard --as alice` | PII masked before the model (the answer cannot contain it), a jailbreak refused with 400, a normal question passes |
 | Budget | `drills/llmctl.py budget --as bob` | the per-user token bucket answers 429 once 50k tokens/hour are spent |
-| Ledger | https://ledger.jainosoft.com and `drills/ledger.sh` | Postgres (live, over OTLP) and BigQuery (sink) views of the same access log, plus the guards' decisions |
-| App | https://chat.jainosoft.com | register an MCP server, ask about the cluster, watch the tool calls go through the MCP gateway under your name |
+| Ledger | `ledger.<your-domain>` and `drills/ledger.sh` | Postgres (live, over OTLP) and BigQuery (sink) views of the same access log, plus the guards' decisions |
+| App | `chat.<your-domain>` | register an MCP server, ask about the cluster, watch the tool calls go through the MCP gateway under your name |
 
 ## Measured (recorded run, 2026-11-30)
 
